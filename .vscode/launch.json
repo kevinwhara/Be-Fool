@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:CBT-ASSIST-SWIFTPURE}",
+            "name": "Debug CBTAssistant",
+            "target": "CBTAssistant",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug CBTAssistant"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:CBT-ASSIST-SWIFTPURE}",
+            "name": "Release CBTAssistant",
+            "target": "CBTAssistant",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release CBTAssistant"
+        }
+    ]
+}

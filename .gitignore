@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode / SPM
+.build/
+.swiftpm/
+xcuserdata/
+*.xcodeproj
+*.xcworkspace
+
+# Packaging and Distribution
+build/
+dist/
+*.app
+*.dSYM
+*.iconset
+
+# Environment / Local Secrets
+.env
+*.local
