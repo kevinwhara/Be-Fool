@@ -1,259 +1,32 @@
 import Cocoa
 import CoreGraphics
 
-func renderBeFoolIcon(size: CGFloat) -> NSImage {
-    let image = NSImage(size: NSSize(width: size, height: size))
-    image.lockFocus()
-    guard let ctx = NSGraphicsContext.current?.cgContext else {
-        image.unlockFocus()
-        return image
-    }
-
-    ctx.saveGState()
-
-    // Coordinate system: (0,0) is bottom-left
-    let rect = CGRect(x: 0, y: 0, width: size, height: size)
-    let scale = size / 1024.0
-
-    // Inset to standard macOS icon grid (~824px inside 1024px canvas)
-    let margin = 100.0 * scale
-    let iconRect = rect.insetBy(dx: margin, dy: margin)
-    let cornerRadius = 185.0 * scale
-
-    // 1. Draw Subtle Drop Shadow beneath the squircle
-    ctx.saveGState()
-    let shadowColor = NSColor.black.withAlphaComponent(0.45).cgColor
-    ctx.setShadow(offset: CGSize(width: 0, height: -18 * scale), blur: 32 * scale, color: shadowColor)
-    let squirclePath = CGPath(roundedRect: iconRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
-    ctx.addPath(squirclePath)
-    ctx.setFillColor(NSColor(red: 0.10, green: 0.10, blue: 0.14, alpha: 1.0).cgColor)
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // 2. Main Squircle Body with Gradient
-    ctx.saveGState()
-    ctx.addPath(squirclePath)
-    ctx.clip()
-
-    // Deep Obsidian / Midnight Blue-Black gradient
-    let colorSpace = CGColorSpaceCreateDeviceRGB()
-    let baseGradientColors = [
-        NSColor(red: 0.14, green: 0.15, blue: 0.20, alpha: 1.0).cgColor,
-        NSColor(red: 0.08, green: 0.09, blue: 0.12, alpha: 1.0).cgColor,
-        NSColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1.0).cgColor
-    ] as CFArray
-    let gradientLocations: [CGFloat] = [0.0, 0.5, 1.0]
-    if let baseGradient = CGGradient(colorsSpace: colorSpace, colors: baseGradientColors, locations: gradientLocations) {
-        ctx.drawLinearGradient(
-            baseGradient,
-            start: CGPoint(x: iconRect.midX, y: iconRect.maxY),
-            end: CGPoint(x: iconRect.midX, y: iconRect.minY),
-            options: []
-        )
-    }
-
-    // Top Radial Specular Sheen
-    let sheenColors = [
-        NSColor.white.withAlphaComponent(0.18).cgColor,
-        NSColor.clear.cgColor
-    ] as CFArray
-    if let sheenGradient = CGGradient(colorsSpace: colorSpace, colors: sheenColors, locations: [0.0, 1.0]) {
-        ctx.drawRadialGradient(
-            sheenGradient,
-            startCenter: CGPoint(x: iconRect.midX, y: iconRect.maxY - 40 * scale),
-            startRadius: 0,
-            endCenter: CGPoint(x: iconRect.midX, y: iconRect.maxY - 40 * scale),
-            endRadius: iconRect.width * 0.7,
-            options: []
-        )
-    }
-
-    // 3. Central Logo: Stylized "Be Fool" Jester Crown + Crest
-    let centerX = iconRect.midX
-    let centerY = iconRect.midY + 28 * scale
-
-    // Jester Crown / Wing Motif (Tri-point crown with sleek curved bells)
-    // Left Horn/Wing
-    let leftWing = CGMutablePath()
-    leftWing.move(to: CGPoint(x: centerX - 20 * scale, y: centerY + 40 * scale))
-    leftWing.addCurve(
-        to: CGPoint(x: centerX - 180 * scale, y: centerY + 180 * scale),
-        control1: CGPoint(x: centerX - 110 * scale, y: centerY + 60 * scale),
-        control2: CGPoint(x: centerX - 190 * scale, y: centerY + 120 * scale)
-    )
-    leftWing.addCurve(
-        to: CGPoint(x: centerX - 140 * scale, y: centerY + 130 * scale),
-        control1: CGPoint(x: centerX - 170 * scale, y: centerY + 160 * scale),
-        control2: CGPoint(x: centerX - 150 * scale, y: centerY + 145 * scale)
-    )
-    leftWing.addCurve(
-        to: CGPoint(x: centerX - 60 * scale, y: centerY + 20 * scale),
-        control1: CGPoint(x: centerX - 110 * scale, y: centerY + 80 * scale),
-        control2: CGPoint(x: centerX - 70 * scale, y: centerY + 40 * scale)
-    )
-    leftWing.closeSubpath()
-
-    // Right Horn/Wing (Symmetrical)
-    let rightWing = CGMutablePath()
-    rightWing.move(to: CGPoint(x: centerX + 20 * scale, y: centerY + 40 * scale))
-    rightWing.addCurve(
-        to: CGPoint(x: centerX + 180 * scale, y: centerY + 180 * scale),
-        control1: CGPoint(x: centerX + 110 * scale, y: centerY + 60 * scale),
-        control2: CGPoint(x: centerX + 190 * scale, y: centerY + 120 * scale)
-    )
-    rightWing.addCurve(
-        to: CGPoint(x: centerX + 140 * scale, y: centerY + 130 * scale),
-        control1: CGPoint(x: centerX + 170 * scale, y: centerY + 160 * scale),
-        control2: CGPoint(x: centerX + 150 * scale, y: centerY + 145 * scale)
-    )
-    rightWing.addCurve(
-        to: CGPoint(x: centerX + 60 * scale, y: centerY + 20 * scale),
-        control1: CGPoint(x: centerX + 110 * scale, y: centerY + 80 * scale),
-        control2: CGPoint(x: centerX + 70 * scale, y: centerY + 40 * scale)
-    )
-    rightWing.closeSubpath()
-
-    // Center Crown Point
-    let centerPoint = CGMutablePath()
-    centerPoint.move(to: CGPoint(x: centerX - 45 * scale, y: centerY + 50 * scale))
-    centerPoint.addLine(to: CGPoint(x: centerX, y: centerY + 220 * scale))
-    centerPoint.addLine(to: CGPoint(x: centerX + 45 * scale, y: centerY + 50 * scale))
-    centerPoint.closeSubpath()
-
-    // Draw Left Wing (Crimson Red Gradient)
-    let crimsonColors = [
-        NSColor(red: 1.0, green: 0.28, blue: 0.34, alpha: 1.0).cgColor,
-        NSColor(red: 0.85, green: 0.12, blue: 0.20, alpha: 1.0).cgColor
-    ] as CFArray
-    if let redGrad = CGGradient(colorsSpace: colorSpace, colors: crimsonColors, locations: [0, 1]) {
-        ctx.saveGState()
-        ctx.addPath(leftWing)
-        ctx.clip()
-        ctx.drawLinearGradient(redGrad, start: CGPoint(x: centerX - 180 * scale, y: centerY + 180 * scale), end: CGPoint(x: centerX, y: centerY), options: [])
-        ctx.restoreGState()
-
-        // Draw Right Wing
-        ctx.saveGState()
-        ctx.addPath(rightWing)
-        ctx.clip()
-        ctx.drawLinearGradient(redGrad, start: CGPoint(x: centerX + 180 * scale, y: centerY + 180 * scale), end: CGPoint(x: centerX, y: centerY), options: [])
-        ctx.restoreGState()
-    }
-
-    // Draw Center Peak (Warm Amber Gold)
-    let goldColors = [
-        NSColor(red: 1.0, green: 0.88, blue: 0.35, alpha: 1.0).cgColor,
-        NSColor(red: 0.98, green: 0.65, blue: 0.10, alpha: 1.0).cgColor
-    ] as CFArray
-    if let goldGrad = CGGradient(colorsSpace: colorSpace, colors: goldColors, locations: [0, 1]) {
-        ctx.saveGState()
-        ctx.addPath(centerPoint)
-        ctx.clip()
-        ctx.drawLinearGradient(goldGrad, start: CGPoint(x: centerX, y: centerY + 220 * scale), end: CGPoint(x: centerX, y: centerY + 50 * scale), options: [])
-        ctx.restoreGState()
-    }
-
-    // Bells / Spark Orbs on tips
-    func drawGleamOrb(center: CGPoint, radius: CGFloat, isGold: Bool) {
-        ctx.saveGState()
-        let orbColors = isGold ? goldColors : crimsonColors
-        if let orbGrad = CGGradient(colorsSpace: colorSpace, colors: orbColors, locations: [0, 1]) {
-            let path = CGPath(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2), transform: nil)
-            ctx.addPath(path)
-            ctx.clip()
-            ctx.drawRadialGradient(orbGrad, startCenter: CGPoint(x: center.x - radius * 0.3, y: center.y + radius * 0.3), startRadius: 0, endCenter: center, endRadius: radius, options: [])
+func findSVGPath() -> String {
+    let candidates = [
+        "Resources/BE FOOL LOGO.svg",
+        "BE FOOL LOGO.svg",
+        "/Volumes/sekolah/CBT-ASSIST-SWIFTPURE/BE FOOL LOGO.svg",
+        "/BE FOOL LOGO.svg"
+    ]
+    for path in candidates {
+        if FileManager.default.fileExists(atPath: path) {
+            return path
         }
-        ctx.restoreGState()
-
-        // Center white gleam
-        ctx.setFillColor(NSColor.white.withAlphaComponent(0.85).cgColor)
-        let gleamRadius = radius * 0.35
-        ctx.fillEllipse(in: CGRect(x: center.x - gleamRadius * 0.6, y: center.y + gleamRadius * 0.4, width: gleamRadius, height: gleamRadius))
     }
-
-    drawGleamOrb(center: CGPoint(x: centerX - 180 * scale, y: centerY + 180 * scale), radius: 18 * scale, isGold: false)
-    drawGleamOrb(center: CGPoint(x: centerX + 180 * scale, y: centerY + 180 * scale), radius: 18 * scale, isGold: false)
-    drawGleamOrb(center: CGPoint(x: centerX, y: centerY + 225 * scale), radius: 22 * scale, isGold: true)
-
-    // 4. Central Emblem: "BF" Monogram Shield / Diamond
-    let shieldRect = CGRect(x: centerX - 130 * scale, y: centerY - 130 * scale, width: 260 * scale, height: 180 * scale)
-    let shieldCorner = 24.0 * scale
-    let shieldPath = CGPath(roundedRect: shieldRect, cornerWidth: shieldCorner, cornerHeight: shieldCorner, transform: nil)
-
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -6 * scale), blur: 18 * scale, color: NSColor.black.withAlphaComponent(0.5).cgColor)
-    ctx.addPath(shieldPath)
-    ctx.setFillColor(NSColor(red: 0.12, green: 0.13, blue: 0.18, alpha: 0.95).cgColor)
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // Shield Border
-    ctx.saveGState()
-    ctx.addPath(shieldPath)
-    ctx.setLineWidth(3 * scale)
-    ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.22).cgColor)
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // "BF" Text inside Shield
-    let bfFont = NSFont.systemFont(ofSize: 110 * scale, weight: .black)
-    let bfString = NSAttributedString(string: "BF", attributes: [
-        .font: bfFont,
-        .foregroundColor: NSColor.white
-    ])
-    let bfSize = bfString.size()
-    let bfOrigin = CGPoint(x: centerX - bfSize.width / 2, y: shieldRect.midY - bfSize.height / 2 + 2 * scale)
-    bfString.draw(at: bfOrigin)
-
-    // 5. "BE FOOL" Lower Brand Ribbon / Text
-    let labelFont = NSFont.systemFont(ofSize: 42 * scale, weight: .heavy)
-    let labelPara = NSMutableParagraphStyle()
-    labelPara.alignment = .center
-    let labelString = NSAttributedString(string: "BE  FOOL", attributes: [
-        .font: labelFont,
-        .foregroundColor: NSColor(red: 0.95, green: 0.96, blue: 0.98, alpha: 0.95),
-        .paragraphStyle: labelPara,
-        .kern: 7.0 * scale
-    ])
-    let labelSize = labelString.size()
-    let labelOrigin = CGPoint(x: centerX - labelSize.width / 2, y: iconRect.minY + 68 * scale)
-    labelString.draw(at: labelOrigin)
-
-    // Small spark decoration beside brand name
-    func drawSpark(at pt: CGPoint, r: CGFloat) {
-        ctx.saveGState()
-        ctx.setFillColor(NSColor(red: 1.0, green: 0.84, blue: 0.2, alpha: 0.9).cgColor)
-        let sparkPath = CGMutablePath()
-        sparkPath.move(to: CGPoint(x: pt.x, y: pt.y - r))
-        sparkPath.addQuadCurve(to: CGPoint(x: pt.x + r, y: pt.y), control: CGPoint(x: pt.x, y: pt.y))
-        sparkPath.addQuadCurve(to: CGPoint(x: pt.x, y: pt.y + r), control: CGPoint(x: pt.x, y: pt.y))
-        sparkPath.addQuadCurve(to: CGPoint(x: pt.x - r, y: pt.y), control: CGPoint(x: pt.x, y: pt.y))
-        sparkPath.addQuadCurve(to: CGPoint(x: pt.x, y: pt.y - r), control: CGPoint(x: pt.x, y: pt.y))
-        sparkPath.closeSubpath()
-        ctx.addPath(sparkPath)
-        ctx.fillPath()
-        ctx.restoreGState()
-    }
-
-    drawSpark(at: CGPoint(x: labelOrigin.x - 22 * scale, y: labelOrigin.y + labelSize.height / 2), r: 8 * scale)
-    drawSpark(at: CGPoint(x: labelOrigin.x + labelSize.width + 22 * scale, y: labelOrigin.y + labelSize.height / 2), r: 8 * scale)
-
-    ctx.restoreGState() // restore squircle clip
-
-    // 6. Outer Border Ring on Squircle (Mac-standard inner border)
-    ctx.saveGState()
-    ctx.addPath(squirclePath)
-    ctx.setLineWidth(2.5 * scale)
-    ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.16).cgColor)
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    ctx.restoreGState()
-    image.unlockFocus()
-    return image
+    fatalError("Could not find BE FOOL LOGO.svg")
 }
 
-func savePNG(image: NSImage, to path: String, pixelSize: Int) throws {
+let svgPath = findSVGPath()
+print("📁 Using SVG source: \(svgPath)")
+
+guard let svgImage = NSImage(contentsOfFile: svgPath) else {
+    fatalError("Failed to load SVG from \(svgPath)")
+}
+
+let svgSize = svgImage.size
+print("📐 SVG dimensions: \(svgSize.width) x \(svgSize.height)")
+
+func renderIconBitmap(pixelSize: Int) -> Data {
     guard let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
         pixelsWide: pixelSize,
@@ -266,19 +39,103 @@ func savePNG(image: NSImage, to path: String, pixelSize: Int) throws {
         bytesPerRow: 0,
         bitsPerPixel: 0
     ) else {
-        fatalError("Failed to create bitmap rep")
+        fatalError("Failed to create bitmap rep for \(pixelSize)x\(pixelSize)")
     }
 
     rep.size = NSSize(width: pixelSize, height: pixelSize)
+
     NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    image.draw(in: NSRect(x: 0, y: 0, width: pixelSize, height: pixelSize))
+    guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
+        fatalError("Failed to create graphics context for bitmap")
+    }
+    NSGraphicsContext.current = context
+    let ctx = context.cgContext
+
+    let size = CGFloat(pixelSize)
+    let scale = size / 1024.0
+
+    // macOS standard icon canvas grid
+    let margin = 92.0 * scale
+    let iconRect = CGRect(x: margin, y: margin, width: size - 2 * margin, height: size - 2 * margin)
+    let cornerRadius = 188.0 * scale
+
+    // 1. Drop shadow beneath squircle
+    ctx.saveGState()
+    let shadowColor = NSColor.black.withAlphaComponent(0.48).cgColor
+    ctx.setShadow(offset: CGSize(width: 0, height: -14 * scale), blur: 26 * scale, color: shadowColor)
+    let squirclePath = CGPath(roundedRect: iconRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+    ctx.addPath(squirclePath)
+    ctx.setFillColor(NSColor(red: 0.08, green: 0.09, blue: 0.13, alpha: 1.0).cgColor)
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    // 2. Squircle body
+    ctx.saveGState()
+    ctx.addPath(squirclePath)
+    ctx.clip()
+
+    // Dark sleek gradient background
+    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    let bgColors = [
+        NSColor(red: 0.09, green: 0.10, blue: 0.15, alpha: 1.0).cgColor,
+        NSColor(red: 0.04, green: 0.05, blue: 0.08, alpha: 1.0).cgColor
+    ] as CFArray
+    if let bgGradient = CGGradient(colorsSpace: colorSpace, colors: bgColors, locations: [0.0, 1.0]) {
+        ctx.drawLinearGradient(
+            bgGradient,
+            start: CGPoint(x: iconRect.midX, y: iconRect.maxY),
+            end: CGPoint(x: iconRect.midX, y: iconRect.minY),
+            options: []
+        )
+    }
+
+    // Top radial specular sheen
+    let sheenColors = [
+        NSColor.white.withAlphaComponent(0.12).cgColor,
+        NSColor.clear.cgColor
+    ] as CFArray
+    if let sheenGradient = CGGradient(colorsSpace: colorSpace, colors: sheenColors, locations: [0.0, 1.0]) {
+        ctx.drawRadialGradient(
+            sheenGradient,
+            startCenter: CGPoint(x: iconRect.midX, y: iconRect.maxY - 30 * scale),
+            startRadius: 0,
+            endCenter: CGPoint(x: iconRect.midX, y: iconRect.maxY - 30 * scale),
+            endRadius: iconRect.width * 0.7,
+            options: []
+        )
+    }
+
+    // 3. Draw BE FOOL LOGO.svg centered inside squircle
+    let aspect = svgSize.width / svgSize.height // ~1.8723
+    let targetWidth = iconRect.width * 0.76
+    let targetHeight = targetWidth / aspect
+    let logoX = iconRect.midX - targetWidth / 2
+    let logoY = iconRect.midY - targetHeight / 2
+
+    let logoRect = NSRect(x: logoX, y: logoY, width: targetWidth, height: targetHeight)
+
+    // Logo drop shadow
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -4 * scale), blur: 12 * scale, color: NSColor.black.withAlphaComponent(0.6).cgColor)
+    svgImage.draw(in: logoRect, from: NSRect(origin: .zero, size: svgSize), operation: .sourceOver, fraction: 1.0)
+    ctx.restoreGState()
+
+    // 4. Subtle inner rim stroke
+    ctx.restoreGState() // unclip squircle
+
+    ctx.saveGState()
+    ctx.addPath(squirclePath)
+    ctx.setLineWidth(2.2 * scale)
+    ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.15).cgColor)
+    ctx.strokePath()
+    ctx.restoreGState()
+
     NSGraphicsContext.restoreGraphicsState()
 
     guard let pngData = rep.representation(using: .png, properties: [:]) else {
-        fatalError("Failed to convert to PNG")
+        fatalError("Failed to convert rep to PNG for \(pixelSize)x\(pixelSize)")
     }
-    try pngData.write(to: URL(fileURLWithPath: path))
+    return pngData
 }
 
 let fm = FileManager.default
@@ -301,25 +158,56 @@ let targets: [(String, Int)] = [
     ("icon_512x512@2x.png", 1024)
 ]
 
-print("🎨 Rendering Be Fool logo and iconset...")
-let masterImage = renderBeFoolIcon(size: 1024)
-
+print("🎨 Rendering Be Fool logo iconset from BE FOOL LOGO.svg...")
 for (filename, px) in targets {
+    let data = renderIconBitmap(pixelSize: px)
     let outPath = "\(iconsetDir)/\(filename)"
-    try savePNG(image: masterImage, to: outPath, pixelSize: px)
+    try data.write(to: URL(fileURLWithPath: outPath))
     print("  ✓ Generated \(filename) (\(px)x\(px))")
 }
 
+// Generate standalone logo PNG for in-app UI
+let standaloneRep = NSBitmapImageRep(
+    bitmapDataPlanes: nil,
+    pixelsWide: 440 * 2,
+    pixelsHigh: 235 * 2,
+    bitsPerSample: 8,
+    samplesPerPixel: 4,
+    hasAlpha: true,
+    isPlanar: false,
+    colorSpaceName: .deviceRGB,
+    bytesPerRow: 0,
+    bitsPerPixel: 0
+)!
+standaloneRep.size = NSSize(width: 440, height: 235)
+NSGraphicsContext.saveGraphicsState()
+NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: standaloneRep)
+svgImage.draw(in: NSRect(x: 0, y: 0, width: 440, height: 235), from: NSRect(origin: .zero, size: svgSize), operation: .sourceOver, fraction: 1.0)
+NSGraphicsContext.restoreGraphicsState()
+if let logoPNG = standaloneRep.representation(using: .png, properties: [:]) {
+    try? logoPNG.write(to: URL(fileURLWithPath: "Resources/BeFoolLogo.png"))
+    print("  ✓ Generated Resources/BeFoolLogo.png")
+}
+
 print("📦 Compiling AppIcon.icns via iconutil...")
+try? fm.createDirectory(atPath: "Resources", withIntermediateDirectories: true)
 let task = Process()
 task.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-task.arguments = ["-c", "icns", iconsetDir, "-o", "AppIcon.icns"]
+task.arguments = ["-c", "icns", iconsetDir, "-o", "Resources/AppIcon.icns"]
 try task.run()
 task.waitUntilExit()
 
 if task.terminationStatus == 0 {
-    print("🎉 Successfully generated AppIcon.icns!")
+    print("🎉 Successfully generated Resources/AppIcon.icns!")
+    // Also copy to root for legacy references
+    try? fm.removeItem(atPath: "AppIcon.icns")
+    try? fm.copyItem(atPath: "Resources/AppIcon.icns", toPath: "AppIcon.icns")
 } else {
     print("❌ iconutil failed with exit code \(task.terminationStatus)")
     exit(1)
 }
+
+// Clean up temporary iconset directory
+try? fm.removeItem(atPath: iconsetDir)
+try? fm.removeItem(atPath: "test_icon.png")
+print("🧹 Cleaned up temporary iconset files.")

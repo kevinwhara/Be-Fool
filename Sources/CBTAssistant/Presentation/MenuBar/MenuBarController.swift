@@ -149,6 +149,22 @@ public final class MenuBarController: NSObject {
             menu.addItem(resetItem)
         }
 
+        // Action: Check for Updates
+        let updateTitle: String
+        switch coordinator.updateCheckResult {
+        case .updateAvailable(let version, _, _):
+            updateTitle = "Update Available (\(version))!"
+        default:
+            updateTitle = "Check for Updates..."
+        }
+        let updateItem = NSMenuItem(
+            title: updateTitle,
+            action: #selector(handleCheckForUpdates),
+            keyEquivalent: "u"
+        )
+        updateItem.target = self
+        menu.addItem(updateItem)
+
         menu.addItem(NSMenuItem.separator())
 
         // Action: Quit
@@ -211,6 +227,13 @@ public final class MenuBarController: NSObject {
 
     @objc private func handleResetStatus() {
         coordinator.updateProcessingStatus(.idle)
+    }
+
+    @objc private func handleCheckForUpdates() {
+        Task {
+            await coordinator.checkForUpdates()
+            coordinator.showDashboard()
+        }
     }
 
     @objc private func handleQuit() {

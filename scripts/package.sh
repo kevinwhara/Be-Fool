@@ -22,13 +22,23 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$DIST_DIR"
 cp "$RELEASE_BIN" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
-# Copy App Icon
+# Copy App Icon & Logo assets
 if [ -f "Resources/AppIcon.icns" ]; then
     cp "Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
     echo "  ✓ Installed AppIcon.icns"
 elif [ -f "AppIcon.icns" ]; then
     cp "AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
     echo "  ✓ Installed AppIcon.icns"
+fi
+
+if [ -f "Resources/BeFoolLogo.png" ]; then
+    cp "Resources/BeFoolLogo.png" "$RESOURCES_DIR/BeFoolLogo.png"
+    echo "  ✓ Installed BeFoolLogo.png"
+fi
+
+if [ -f "Resources/BE FOOL LOGO.svg" ]; then
+    cp "Resources/BE FOOL LOGO.svg" "$RESOURCES_DIR/BE FOOL LOGO.svg"
+    echo "  ✓ Installed BE FOOL LOGO.svg"
 fi
 
 cat <<EOF > "$CONTENTS_DIR/Info.plist"

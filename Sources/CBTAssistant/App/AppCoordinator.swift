@@ -19,6 +19,7 @@ public final class AppCoordinator: ObservableObject {
     @Published public var lastAccessibilityResult: AccessibilityExtractionResult?
     @Published public var lastParsedQuestion: ParsedQuestion?
     @Published public var lastAIResponse: AIAnalysisResponse?
+    @Published public var updateCheckResult: UpdateCheckResult = .idle
 
     public let shortcutManager: ShortcutManager
     public let permissionManager: CapturePermissionManaging
@@ -29,6 +30,7 @@ public final class AppCoordinator: ObservableObject {
     public let keychainManager: KeychainManaging
     public let settingsStore: SettingsStore
     public let historyStore: HistoryStore
+    public let updateChecker: UpdateChecker
     public private(set) var floatingWindowController: FloatingWindowController?
 
     private weak var dashboardWindow: NSWindow?
@@ -43,7 +45,8 @@ public final class AppCoordinator: ObservableObject {
         aiProviderManager: AIProviderManaging = AIProviderManager.shared,
         keychainManager: KeychainManaging = KeychainManager.shared,
         settingsStore: SettingsStore = .shared,
-        historyStore: HistoryStore = .shared
+        historyStore: HistoryStore = .shared,
+        updateChecker: UpdateChecker = UpdateChecker()
     ) {
         self.shortcutManager = shortcutManager
         self.permissionManager = permissionManager
@@ -54,6 +57,7 @@ public final class AppCoordinator: ObservableObject {
         self.keychainManager = keychainManager
         self.settingsStore = settingsStore
         self.historyStore = historyStore
+        self.updateChecker = updateChecker
 
         // Initialize state from persisted settings
         let currentSettings = settingsStore.settings
@@ -444,6 +448,14 @@ public final class AppCoordinator: ObservableObject {
     public func updateProcessingStatus(_ status: ProcessingStatus) {
         self.processingStatus = status
         CBTLogger.shared.info(CBTLogger.shared.lifecycle, "Processing status changed to: \(status.displayText)")
+    }
+
+    /// Checks remote GitHub releases for application updates.
+    public func checkForUpdates() async {
+        updateCheckResult = .checking
+        let result = await updateChecker.checkForUpdates()
+        self.updateCheckResult = result
+        CBTLogger.shared.info(CBTLogger.shared.lifecycle, "Update check result: \(result.displayText)")
     }
 
     /// Explicitly shuts down the application and releases active resources.

@@ -6,4 +6,5 @@ public struct CBTAppInfo: Sendable {
     public static let bundleIdentifier = "com.befool.app"
     public static let version = "1.0.0"
     public static let buildNumber = "1"
+    public static let githubRepo = "kevinwhara/Be-Fool"
 }

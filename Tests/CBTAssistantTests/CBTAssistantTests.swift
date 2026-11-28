@@ -1466,4 +1466,38 @@ struct CBTAssistantFoundationTests {
             #expect(Bool(false), "Expected .failed(.emptyOCRResult)")
         }
     }
+
+    @Test("Verify UpdateChecker semantic version comparison")
+    func updateCheckerVersionComparison() {
+        #expect(UpdateChecker.isVersion("1.0.1", greaterThan: "1.0.0"))
+        #expect(UpdateChecker.isVersion("v1.1.0", greaterThan: "1.0.0"))
+        #expect(UpdateChecker.isVersion("2.0.0", greaterThan: "1.9.9"))
+        #expect(!UpdateChecker.isVersion("1.0.0", greaterThan: "1.0.0"))
+        #expect(!UpdateChecker.isVersion("1.0.0", greaterThan: "1.0.1"))
+        #expect(!UpdateChecker.isVersion("0.9.0", greaterThan: "1.0.0"))
+    }
+
+    @Test("Verify GitHubRelease DTO decoding")
+    func gitHubReleaseDecoding() throws {
+        let json = """
+        {
+            "tag_name": "v1.0.1",
+            "name": "Be Fool v1.0.1",
+            "body": "Bug fixes and improvements",
+            "html_url": "https://github.com/kevinwhara/Be-Fool/releases/tag/v1.0.1",
+            "assets": [
+                {
+                    "name": "BeFool-1.0.1.dmg",
+                    "browser_download_url": "https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.1/BeFool-1.0.1.dmg"
+                }
+            ]
+        }
+        """.data(using: .utf8)!
+
+        let release = try JSONDecoder().decode(GitHubRelease.self, from: json)
+        #expect(release.tagName == "v1.0.1")
+        #expect(release.name == "Be Fool v1.0.1")
+        #expect(release.assets.count == 1)
+        #expect(release.assets.first?.name == "BeFool-1.0.1.dmg")
+    }
 }

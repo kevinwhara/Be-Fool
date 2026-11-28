@@ -192,6 +192,11 @@ Allowed statuses:
 
 ### Milestone 14: Packaging, Rebranding & Logo Icon
 - Rebranded application completely to **"Be Fool"** (`com.befool.app`, v1.0.0).
+- Integrated official brand asset **`BE FOOL LOGO.svg`** ("BEFOOL — Be the stupidest one"):
+  - Generated full multi-resolution Apple squircle iconset (16x16 to 1024x1024 Retina) compiled to `Resources/AppIcon.icns`.
+  - Exported standalone high-res brand banner `Resources/BeFoolLogo.png`.
+  - Integrated live brand logo into `DashboardView` header and `FloatingResultView`.
+  - Packaged icon, SVG, and PNG assets into `build/Be Fool.app/Contents/Resources/`.
 - Supported all 4 customizable trigger modes in `ShortcutConfiguration`:
   1. Standard Key Combination (`⌘⇧C`, `⌥Space`, etc.)
   2. Single Function Keys (`F1` – `F12`) with 0 modifier requirements
@@ -200,12 +205,7 @@ Allowed statuses:
 - Floating Preview Error Hardening:
   - Raw technical error messages are completely suppressed in the floating preview.
   - When an error occurs, displays discreet `"Gagal"` indicator and auto-dismisses smoothly after 3 seconds.
-- Built App Icon Generator (`scripts/generate_icon.swift`) using `CoreGraphics`:
-  - Obsidian/midnight squircle background with subtle specular lighting and drop shadow.
-  - Stylized "Be Fool" jester crown crest with crimson red and amber gold gleams.
-  - "BF" monogram shield and crisp "BE FOOL" submark.
-  - Generated full multi-resolution `iconset` (16x16 to 1024x1024) compiled to `Resources/AppIcon.icns`.
-- Assembled and ad-hoc code-signed `build/Be Fool.app`.
+- Assembled and ad-hoc code-signed `build/Be Fool.app`, created `dist/BeFool-1.0.0.zip` and `dist/BeFool-1.0.0.dmg`.
 
 ## Current Blockers
 

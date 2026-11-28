@@ -61,10 +61,17 @@ public struct FloatingResultView: View {
     // MARK: - Subviews
 
     private var headerBar: some View {
-        HStack {
-            Image(systemName: "sparkles")
-                .foregroundColor(.accentColor)
-                .font(.headline)
+        HStack(spacing: 8) {
+            if let logo = loadBrandLogo() {
+                Image(nsImage: logo)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(height: 18)
+            } else {
+                Image(systemName: "sparkles")
+                    .foregroundColor(.accentColor)
+                    .font(.headline)
+            }
 
             Text("Be Fool")
                 .font(.headline)
@@ -89,6 +96,18 @@ public struct FloatingResultView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func loadBrandLogo() -> NSImage? {
+        if let bundlePath = Bundle.main.path(forResource: "BeFoolLogo", ofType: "png"),
+           let img = NSImage(contentsOfFile: bundlePath) {
+            return img
+        }
+        if let devPath = Bundle.main.path(forResource: "AppIcon", ofType: "icns"),
+           let img = NSImage(contentsOfFile: devPath) {
+            return img
+        }
+        return NSImage(contentsOfFile: "Resources/BeFoolLogo.png") ?? NSImage(contentsOfFile: "BE FOOL LOGO.svg")
     }
 
     private var processingContent: some View {
