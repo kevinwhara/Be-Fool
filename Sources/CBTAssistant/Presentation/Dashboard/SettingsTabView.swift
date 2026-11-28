@@ -31,17 +31,17 @@ public struct SettingsTabView: View {
             HStack {
                 Picker("", selection: $selectedSubSection) {
                     ForEach(SettingsSubSection.allCases) { section in
-                        Label(section.rawValue, systemImage: section.icon).tag(section)
+                        Text(section.rawValue).tag(section)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(maxWidth: 380)
+                .frame(maxWidth: 340)
 
                 Spacer()
             }
             .padding(.horizontal, 24)
-            .padding(.vertical, 14)
+            .padding(.vertical, 12)
 
             Divider()
 
@@ -55,6 +55,6 @@ public struct SettingsTabView: View {
                 CapturePrivacyTabView(coordinator: coordinator)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
 }

@@ -39,17 +39,22 @@ public struct AIProvidersTabView: View {
 
     private var providerSelectionSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Active Provider")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundColor(.secondary)
+            HStack {
+                Text("Active AI Provider")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.secondary)
 
-            Picker("Select Provider", selection: $selectedProvider) {
-                ForEach(AIProviderKind.allCases, id: \.self) { kind in
-                    Text(kind.rawValue).tag(kind)
+                Spacer()
+
+                Picker("", selection: $selectedProvider) {
+                    ForEach(AIProviderKind.allCases, id: \.self) { kind in
+                        Text(kind.rawValue).tag(kind)
+                    }
                 }
+                .pickerStyle(.menu)
+                .frame(maxWidth: 240)
             }
-            .pickerStyle(.segmented)
 
             Text(providerDescription(for: selectedProvider))
                 .font(.caption)

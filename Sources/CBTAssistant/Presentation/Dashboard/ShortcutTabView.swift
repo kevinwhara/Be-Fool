@@ -91,19 +91,24 @@ public struct ShortcutTabView: View {
 
     private var modeSelectorSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Trigger Mechanism")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundColor(.secondary)
+            HStack {
+                Text("Trigger Mechanism")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.secondary)
 
-            Picker("", selection: $selectedMode) {
-                ForEach(TriggerMode.allCases, id: \.self) { mode in
-                    Text(mode.rawValue).tag(mode)
+                Spacer()
+
+                Picker("", selection: $selectedMode) {
+                    ForEach(TriggerMode.allCases, id: \.self) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
                 }
+                .pickerStyle(.menu)
+                .frame(maxWidth: 260)
+                .disabled(!isEnabled)
+                .onChange(of: selectedMode) { applyConfiguration() }
             }
-            .pickerStyle(.segmented)
-            .disabled(!isEnabled)
-            .onChange(of: selectedMode) { applyConfiguration() }
 
             Text(modeExplanation(for: selectedMode))
                 .font(.caption)
@@ -121,7 +126,7 @@ public struct ShortcutTabView: View {
                 .fontWeight(.semibold)
                 .foregroundColor(.secondary)
 
-            HStack(spacing: 20) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], alignment: .leading, spacing: 10) {
                 Toggle("⌘ Command", isOn: $useCommand)
                     .disabled(!isEnabled)
                     .onChange(of: useCommand) { applyConfiguration() }
@@ -141,21 +146,43 @@ public struct ShortcutTabView: View {
 
             Divider()
 
-            HStack {
-                Text("Key:")
-                    .font(.body)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Key:")
+                        .font(.body)
 
-                Picker("", selection: $selectedKeyCode) {
-                    ForEach(availableKeys, id: \.code) { item in
-                        Text(item.name).tag(item.code)
+                    Picker("", selection: $selectedKeyCode) {
+                        ForEach(availableKeys, id: \.code) { item in
+                            Text(item.name).tag(item.code)
+                        }
                     }
-                }
-                .frame(width: 120)
-                .disabled(!isEnabled)
-                .onChange(of: selectedKeyCode) { applyConfiguration() }
+                    .pickerStyle(.menu)
+                    .frame(width: 110)
+                    .disabled(!isEnabled)
+                    .onChange(of: selectedKeyCode) { applyConfiguration() }
 
-                Spacer()
-                previewBadge
+                    Spacer()
+                    previewBadge
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Key:")
+                            .font(.body)
+
+                        Picker("", selection: $selectedKeyCode) {
+                            ForEach(availableKeys, id: \.code) { item in
+                                Text(item.name).tag(item.code)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 110)
+                        .disabled(!isEnabled)
+                        .onChange(of: selectedKeyCode) { applyConfiguration() }
+                    }
+
+                    previewBadge
+                }
             }
         }
         .padding(14)
@@ -170,21 +197,43 @@ public struct ShortcutTabView: View {
                 .fontWeight(.semibold)
                 .foregroundColor(.secondary)
 
-            HStack {
-                Text("Select Function Key:")
-                    .font(.body)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Select Function Key:")
+                        .font(.body)
 
-                Picker("", selection: $selectedFunctionKeyCode) {
-                    ForEach(ShortcutKey.availableFunctionKeys, id: \.keyCode) { item in
-                        Text(item.name).tag(item.keyCode)
+                    Picker("", selection: $selectedFunctionKeyCode) {
+                        ForEach(ShortcutKey.availableFunctionKeys, id: \.keyCode) { item in
+                            Text(item.name).tag(item.keyCode)
+                        }
                     }
-                }
-                .frame(width: 140)
-                .disabled(!isEnabled)
-                .onChange(of: selectedFunctionKeyCode) { applyConfiguration() }
+                    .pickerStyle(.menu)
+                    .frame(width: 110)
+                    .disabled(!isEnabled)
+                    .onChange(of: selectedFunctionKeyCode) { applyConfiguration() }
 
-                Spacer()
-                previewBadge
+                    Spacer()
+                    previewBadge
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Select Function Key:")
+                            .font(.body)
+
+                        Picker("", selection: $selectedFunctionKeyCode) {
+                            ForEach(ShortcutKey.availableFunctionKeys, id: \.keyCode) { item in
+                                Text(item.name).tag(item.keyCode)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 110)
+                        .disabled(!isEnabled)
+                        .onChange(of: selectedFunctionKeyCode) { applyConfiguration() }
+                    }
+
+                    previewBadge
+                }
             }
 
             Text("Pressing this single key from any application will instantly trigger Be Fool.")
@@ -203,21 +252,43 @@ public struct ShortcutTabView: View {
                 .fontWeight(.semibold)
                 .foregroundColor(.secondary)
 
-            HStack {
-                Text("Key to Double-Tap:")
-                    .font(.body)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Key to Double-Tap:")
+                        .font(.body)
 
-                Picker("", selection: $selectedDoubleTapKey) {
-                    ForEach(DoubleTapKey.allCases, id: \.self) { item in
-                        Text(item.rawValue).tag(item)
+                    Picker("", selection: $selectedDoubleTapKey) {
+                        ForEach(DoubleTapKey.allCases, id: \.self) { item in
+                            Text(item.rawValue).tag(item)
+                        }
                     }
-                }
-                .frame(width: 180)
-                .disabled(!isEnabled)
-                .onChange(of: selectedDoubleTapKey) { applyConfiguration() }
+                    .pickerStyle(.menu)
+                    .frame(width: 160)
+                    .disabled(!isEnabled)
+                    .onChange(of: selectedDoubleTapKey) { applyConfiguration() }
 
-                Spacer()
-                previewBadge
+                    Spacer()
+                    previewBadge
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Key to Double-Tap:")
+                            .font(.body)
+
+                        Picker("", selection: $selectedDoubleTapKey) {
+                            ForEach(DoubleTapKey.allCases, id: \.self) { item in
+                                Text(item.rawValue).tag(item)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 160)
+                        .disabled(!isEnabled)
+                        .onChange(of: selectedDoubleTapKey) { applyConfiguration() }
+                    }
+
+                    previewBadge
+                }
             }
 
             Text("Quickly tap this key twice in succession (within 380ms) to trigger Be Fool.")

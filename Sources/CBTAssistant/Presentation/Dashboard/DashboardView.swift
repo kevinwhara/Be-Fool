@@ -13,11 +13,12 @@ public struct DashboardView: View {
     public var body: some View {
         NavigationSplitView {
             sidebarContent
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
+                .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 250)
         } detail: {
             detailContent
+                .frame(minWidth: 440, maxWidth: .infinity)
         }
-        .frame(minWidth: 780, minHeight: 560)
+        .frame(minWidth: 700, idealWidth: 800, minHeight: 520, idealHeight: 580)
     }
 
     // MARK: - Sidebar
