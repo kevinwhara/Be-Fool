@@ -116,28 +116,31 @@ public struct CapturePrivacyTabView: View {
                 .fontWeight(.semibold)
                 .foregroundColor(.secondary)
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Auto-dismiss duration:")
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Auto-dismiss Timer")
                         .font(.body)
+                        .fontWeight(.medium)
+                    Text("Window closes automatically after this duration. Hovering over it pauses the timer.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
 
-                    Spacer()
+                Spacer(minLength: 24)
 
-                    Text("\(Int(autoDismissDelay)) seconds")
+                HStack(spacing: 12) {
+                    Slider(value: $autoDismissDelay, in: 3...30)
+                        .frame(width: 140)
+                        .onChange(of: autoDismissDelay) { _, newValue in
+                            coordinator.updateAutoDismissDelay(newValue)
+                        }
+
+                    Text("\(Int(autoDismissDelay))s")
                         .font(.system(.body, design: .monospaced))
                         .fontWeight(.bold)
+                        .foregroundColor(.accentColor)
+                        .frame(width: 32, alignment: .trailing)
                 }
-
-                Slider(value: $autoDismissDelay, in: 3...30, step: 1) {
-                    Text("Auto-dismiss duration")
-                }
-                .onChange(of: autoDismissDelay) { _, newValue in
-                    coordinator.updateAutoDismissDelay(newValue)
-                }
-
-                Text("The floating window automatically closes after this duration. Moving your mouse over the window pauses the timer.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
             }
             .padding(14)
             .background(Color(NSColor.controlBackgroundColor))
