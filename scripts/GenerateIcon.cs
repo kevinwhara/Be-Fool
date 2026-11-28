@@ -1,55 +1,150 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Text;
 
 namespace CBTAssistant.Tools
 {
     /// <summary>
-    /// Generates multi-resolution Windows AppIcon.ico for Be Fool (obsidian squircle, crimson/gold jester crest, BF monogram).
+    /// Converts Resources\AppIcon.icns (macOS ICNS bundle containing embedded PNG chunks) into a multi-resolution
+    /// Windows AppIcon.ico (16x16, 32x32, 48x48, 64x64, 128x128, 256x256), falling back to vector rendering if .icns is absent.
     /// </summary>
     public static class IconGenerator
     {
         public static int Main(string[] args)
         {
             string outPath = args != null && args.Length > 0 ? args[0] : @"Resources\AppIcon.ico";
+            string icnsPath = args != null && args.Length > 1 ? args[1] : @"Resources\AppIcon.icns";
+
             string dir = Path.GetDirectoryName(outPath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
             {
                 Directory.CreateDirectory(dir);
             }
 
-            using (Bitmap bmp = RenderIconBitmap(256))
-            using (MemoryStream pngStream = new MemoryStream())
+            if (File.Exists(icnsPath) && TryConvertIcnsToIco(icnsPath, outPath))
             {
-                bmp.Save(pngStream, ImageFormat.Png);
-                byte[] pngBytes = pngStream.ToArray();
+                Console.WriteLine("Converted AppIcon.icns -> Windows multi-res AppIcon.ico at: " + outPath);
+                return 0;
+            }
 
-                using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write))
-                using (BinaryWriter bw = new BinaryWriter(fs))
-                {
-                    // ICONDIR header
-                    bw.Write((short)0); // reserved
-                    bw.Write((short)1); // type: 1 = icon
-                    bw.Write((short)1); // count: 1 image (256x256 PNG-compressed Vista+ icon)
-
-                    // ICONDIRENTRY
-                    bw.Write((byte)0);  // width 256 -> 0
-                    bw.Write((byte)0);  // height 256 -> 0
-                    bw.Write((byte)0);  // colors
-                    bw.Write((byte)0);  // reserved
-                    bw.Write((short)1); // color planes
-                    bw.Write((short)32);// bits per pixel
-                    bw.Write(pngBytes.Length);
-                    bw.Write(6 + 16);   // offset of PNG data
-
-                    bw.Write(pngBytes);
-                }
+            using (Bitmap bmp = RenderIconBitmap(256))
+            {
+                WriteMultiResolutionIco(bmp, outPath);
             }
 
             Console.WriteLine("Generated Be Fool icon at: " + outPath);
             return 0;
+        }
+
+        private static bool TryConvertIcnsToIco(string icnsPath, string icoOutPath)
+        {
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(icnsPath);
+                if (bytes.Length < 16 || Encoding.ASCII.GetString(bytes, 0, 4) != "icns")
+                {
+                    return false;
+                }
+
+                // Find the highest-resolution embedded PNG inside the ICNS container (PNG magic: 89 50 4E 47)
+                byte[] bestPng = null;
+                int pos = 8;
+                while (pos + 8 <= bytes.Length)
+                {
+                    int chunkLen = (bytes[pos + 4] << 24) | (bytes[pos + 5] << 16) | (bytes[pos + 6] << 8) | bytes[pos + 7];
+                    if (chunkLen <= 8 || pos + chunkLen > bytes.Length) break;
+
+                    int dataStart = pos + 8;
+                    int dataLen = chunkLen - 8;
+                    if (dataLen > 16 &&
+                        bytes[dataStart] == 0x89 &&
+                        bytes[dataStart + 1] == 0x50 &&
+                        bytes[dataStart + 2] == 0x4E &&
+                        bytes[dataStart + 3] == 0x47)
+                    {
+                        if (bestPng == null || dataLen > bestPng.Length)
+                        {
+                            bestPng = new byte[dataLen];
+                            Buffer.BlockCopy(bytes, dataStart, bestPng, 0, dataLen);
+                        }
+                    }
+
+                    pos += chunkLen;
+                }
+
+                if (bestPng == null) return false;
+
+                using (MemoryStream ms = new MemoryStream(bestPng))
+                using (Bitmap masterBmp = new Bitmap(ms))
+                {
+                    WriteMultiResolutionIco(masterBmp, icoOutPath);
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void WriteMultiResolutionIco(Bitmap masterBmp, string outPath)
+        {
+            int[] sizes = new int[] { 16, 32, 48, 64, 128, 256 };
+            List<byte[]> pngFrames = new List<byte[]>();
+
+            foreach (int sz in sizes)
+            {
+                using (Bitmap resized = new Bitmap(sz, sz, PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(resized))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.SmoothingMode = SmoothingMode.HighQuality;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.Clear(Color.Transparent);
+                        g.DrawImage(masterBmp, new Rectangle(0, 0, sz, sz));
+                    }
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        resized.Save(ms, ImageFormat.Png);
+                        pngFrames.Add(ms.ToArray());
+                    }
+                }
+            }
+
+            using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write))
+            using (BinaryWriter bw = new BinaryWriter(fs))
+            {
+                // ICONDIR header
+                bw.Write((short)0);
+                bw.Write((short)1); // 1 = Icon
+                bw.Write((short)sizes.Length);
+
+                int offset = 6 + (16 * sizes.Length);
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    int sz = sizes[i];
+                    byte[] data = pngFrames[i];
+                    bw.Write((byte)(sz >= 256 ? 0 : sz));
+                    bw.Write((byte)(sz >= 256 ? 0 : sz));
+                    bw.Write((byte)0);
+                    bw.Write((byte)0);
+                    bw.Write((short)1);
+                    bw.Write((short)32);
+                    bw.Write(data.Length);
+                    bw.Write(offset);
+                    offset += data.Length;
+                }
+
+                for (int i = 0; i < pngFrames.Count; i++)
+                {
+                    bw.Write(pngFrames[i]);
+                }
+            }
         }
 
         private static Bitmap RenderIconBitmap(int size)

@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CBTAssistant.AI;
 using CBTAssistant.App;
 using CBTAssistant.Core;
@@ -74,6 +77,28 @@ namespace CBTAssistant.Presentation
             MinHeight = 600;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = WindowBg;
+
+            try
+            {
+                string exePath = Assembly.GetEntryAssembly() != null ? Assembly.GetEntryAssembly().Location : null;
+                if (!string.IsNullOrEmpty(exePath))
+                {
+                    using (System.Drawing.Icon assocIcon = System.Drawing.Icon.ExtractAssociatedIcon(exePath))
+                    {
+                        if (assocIcon != null)
+                        {
+                            Icon = Imaging.CreateBitmapSourceFromHIcon(
+                                assocIcon.Handle,
+                                Int32Rect.Empty,
+                                BitmapSizeOptions.FromEmptyOptions()
+                            );
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
 
             BuildLayout();
             _coordinator.RegisterDashboardWindow(this);

@@ -410,32 +410,42 @@ namespace CBTAssistantTests
         // 10
         private static void TestShortcutLifecycle()
         {
-            MockPermissionManager mockPerm = new MockPermissionManager();
-            MockScreenCaptureManager mockCapture = new MockScreenCaptureManager();
-            MockOCREngine mockOCR = new MockOCREngine();
-            MockAccessibilityReader mockAX = new MockAccessibilityReader();
-            AppCoordinator coordinator = new AppCoordinator(
-                permissionManager: mockPerm,
-                captureManager: mockCapture,
-                ocrService: mockOCR,
-                accessibilityReader: mockAX
-            );
+            string tempFile = Path.Combine(Path.GetTempPath(), "befool_sc_life_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                SettingsStore isolatedSettings = new SettingsStore(tempFile);
+                MockPermissionManager mockPerm = new MockPermissionManager();
+                MockScreenCaptureManager mockCapture = new MockScreenCaptureManager();
+                MockOCREngine mockOCR = new MockOCREngine();
+                MockAccessibilityReader mockAX = new MockAccessibilityReader();
+                AppCoordinator coordinator = new AppCoordinator(
+                    permissionManager: mockPerm,
+                    captureManager: mockCapture,
+                    ocrService: mockOCR,
+                    accessibilityReader: mockAX,
+                    settingsStore: isolatedSettings
+                );
 
-            coordinator.SetupShortcut();
-            Expect(coordinator.ShortcutStatus.IsRegistered);
+                coordinator.SetupShortcut();
+                Expect(coordinator.ShortcutStatus.IsRegistered);
 
-            coordinator.UpdateProcessingStatus(ProcessingStatus.Idle);
-            coordinator.IsServiceActive = false;
-            coordinator.HandleShortcutTriggered();
-            Expect(coordinator.ProcessingStatus.Equals(ProcessingStatus.Idle));
+                coordinator.UpdateProcessingStatus(ProcessingStatus.Idle);
+                coordinator.IsServiceActive = false;
+                coordinator.HandleShortcutTriggered();
+                Expect(coordinator.ProcessingStatus.Equals(ProcessingStatus.Idle));
 
-            ShortcutConfiguration disabled = coordinator.ShortcutConfiguration.Clone();
-            disabled.IsEnabled = false;
-            coordinator.UpdateShortcutConfiguration(disabled);
-            Expect(coordinator.ShortcutStatus.Equals(ShortcutStatus.Disabled));
+                ShortcutConfiguration disabled = coordinator.ShortcutConfiguration.Clone();
+                disabled.IsEnabled = false;
+                coordinator.UpdateShortcutConfiguration(disabled);
+                Expect(coordinator.ShortcutStatus.Equals(ShortcutStatus.Disabled));
 
-            coordinator.ShortcutManager.Unregister();
-            Expect(!coordinator.ShortcutManager.IsRegistered);
+                coordinator.ShortcutManager.Unregister();
+                Expect(!coordinator.ShortcutManager.IsRegistered);
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
         }
 
         // 11

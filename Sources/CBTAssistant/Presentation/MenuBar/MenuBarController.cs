@@ -202,6 +202,33 @@ namespace CBTAssistant.Presentation
             CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "Service active state changed to: " + _coordinator.IsServiceActive);
         }
 
+        private static Bitmap _cachedBaseAppBitmap;
+
+        private static Bitmap GetBaseAppBitmap()
+        {
+            if (_cachedBaseAppBitmap != null) return _cachedBaseAppBitmap;
+            try
+            {
+                System.Reflection.Assembly entry = System.Reflection.Assembly.GetEntryAssembly();
+                string exePath = entry != null ? entry.Location : null;
+                if (!string.IsNullOrEmpty(exePath) && System.IO.File.Exists(exePath))
+                {
+                    using (Icon assoc = Icon.ExtractAssociatedIcon(exePath))
+                    {
+                        if (assoc != null)
+                        {
+                            _cachedBaseAppBitmap = assoc.ToBitmap();
+                            return _cachedBaseAppBitmap;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
         private static Icon CreateTrayIcon(Color accentColor)
         {
             using (Bitmap bmp = new Bitmap(32, 32))
@@ -209,25 +236,40 @@ namespace CBTAssistant.Presentation
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.Clear(Color.Transparent);
 
-                    using (SolidBrush bgBrush = new SolidBrush(Color.FromArgb(24, 24, 28)))
+                    Bitmap baseAppBmp = GetBaseAppBitmap();
+                    if (baseAppBmp != null)
                     {
-                        g.FillEllipse(bgBrush, 1, 1, 30, 30);
+                        g.DrawImage(baseAppBmp, new Rectangle(0, 0, 32, 32));
+                        using (SolidBrush statusDot = new SolidBrush(accentColor))
+                        using (Pen dotBorder = new Pen(Color.FromArgb(24, 24, 28), 1.5f))
+                        {
+                            g.FillEllipse(statusDot, 21, 21, 10, 10);
+                            g.DrawEllipse(dotBorder, 21, 21, 10, 10);
+                        }
                     }
-
-                    using (Pen ringPen = new Pen(accentColor, 2.5f))
+                    else
                     {
-                        g.DrawEllipse(ringPen, 2, 2, 28, 28);
-                    }
+                        using (SolidBrush bgBrush = new SolidBrush(Color.FromArgb(24, 24, 28)))
+                        {
+                            g.FillEllipse(bgBrush, 1, 1, 30, 30);
+                        }
 
-                    using (Font f = new Font("Segoe UI", 10.5f, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (SolidBrush textBrush = new SolidBrush(Color.White))
-                    {
-                        StringFormat sf = new StringFormat();
-                        sf.Alignment = StringAlignment.Center;
-                        sf.LineAlignment = StringAlignment.Center;
-                        g.DrawString("BF", f, textBrush, new RectangleF(0, 1, 32, 30), sf);
+                        using (Pen ringPen = new Pen(accentColor, 2.5f))
+                        {
+                            g.DrawEllipse(ringPen, 2, 2, 28, 28);
+                        }
+
+                        using (Font f = new Font("Segoe UI", 10.5f, FontStyle.Bold, GraphicsUnit.Pixel))
+                        using (SolidBrush textBrush = new SolidBrush(Color.White))
+                        {
+                            StringFormat sf = new StringFormat();
+                            sf.Alignment = StringAlignment.Center;
+                            sf.LineAlignment = StringAlignment.Center;
+                            g.DrawString("BF", f, textBrush, new RectangleF(0, 1, 32, 30), sf);
+                        }
                     }
                 }
 

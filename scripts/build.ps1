@@ -12,20 +12,17 @@ $winmd = "C:\Windows\System32\WinMetadata"
 $tempBuildDir = Join-Path $env:TEMP "BeFoolBuild"
 if (-not (Test-Path $tempBuildDir)) { New-Item -ItemType Directory -Path $tempBuildDir -Force | Out-Null }
 
-# 1. Generate AppIcon.ico
+# 1. Generate AppIcon.ico from Resources\AppIcon.icns
 $iconPath = Join-Path $tempBuildDir "AppIcon.ico"
-if (Test-Path "Resources\AppIcon.ico") {
-    $iconPath = (Resolve-Path "Resources\AppIcon.ico").Path
-} else {
-    Write-Host "Generating AppIcon.ico..." -ForegroundColor Cyan
-    & $csc /nologo /target:exe /out:"$tempBuildDir\GenerateIcon.exe" /r:"$fw\System.Drawing.dll" "scripts\GenerateIcon.cs"
-    if ($LASTEXITCODE -ne 0) { throw "Icon generator compilation failed" }
-    & "$tempBuildDir\GenerateIcon.exe" $iconPath
-    try {
-        if (-not (Test-Path "Resources")) { New-Item -ItemType Directory -Path "Resources" -Force | Out-Null }
-        Copy-Item $iconPath "Resources\AppIcon.ico" -Force -ErrorAction SilentlyContinue
-    } catch {}
-}
+$icnsSource = Join-Path $repoRoot "Resources\AppIcon.icns"
+Write-Host "Generating AppIcon.ico from AppIcon.icns..." -ForegroundColor Cyan
+& $csc /nologo /target:exe /out:"$tempBuildDir\GenerateIcon.exe" /r:"$fw\System.Drawing.dll" "scripts\GenerateIcon.cs"
+if ($LASTEXITCODE -ne 0) { throw "Icon generator compilation failed" }
+& "$tempBuildDir\GenerateIcon.exe" $iconPath $icnsSource
+try {
+    if (-not (Test-Path "Resources")) { New-Item -ItemType Directory -Path "Resources" -Force | Out-Null }
+    Copy-Item $iconPath "Resources\AppIcon.ico" -Force -ErrorAction SilentlyContinue
+} catch {}
 
 # 2. Collect all C# source files
 $sources = Get-ChildItem -Path "Sources\CBTAssistant" -Recurse -Filter "*.cs" | Select-Object -ExpandProperty FullName
