@@ -7,8 +7,6 @@ public struct FloatingResultView: View {
     let onClose: () -> Void
     let onUserInteraction: () -> Void
 
-    @State private var showAllOptions: Bool = false
-
     public init(
         coordinator: AppCoordinator = .shared,
         onClose: @escaping () -> Void,
@@ -51,9 +49,6 @@ public struct FloatingResultView: View {
             }
         }
         .onChange(of: coordinator.processingStatus) {
-            coordinator.floatingWindowController?.updatePositionAndSize()
-        }
-        .onChange(of: showAllOptions) {
             coordinator.floatingWindowController?.updatePositionAndSize()
         }
     }
@@ -131,144 +126,53 @@ public struct FloatingResultView: View {
         VStack(alignment: .leading, spacing: 10) {
             // 1. Question Context
             if let question = coordinator.lastParsedQuestion, !question.stem.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("QUESTION")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundColor(.secondary)
+                Text(question.stem)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundColor(.primary.opacity(0.85))
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .lineLimit(3)
+            }
 
-                    ScrollView {
-                        Text(question.stem)
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                            .lineSpacing(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    }
-                    .frame(maxHeight: 70)
-                    .padding(8)
-                    .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
+            // 2. Selected Answer Hero
+            let matchedOption = matchingOption(for: result.selectedAnswer)
+            HStack(alignment: .center, spacing: 10) {
+                Text(result.selectedAnswer)
+                    .font(.system(.title3, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundColor(.accentColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.14))
                     .cornerRadius(6)
-                }
-            }
 
-            // 2. Selected Answer with Full Context
-            VStack(alignment: .leading, spacing: 4) {
-                Text("SUGGESTED ANSWER")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundColor(.secondary)
-
-                let matchedOption = matchingOption(for: result.selectedAnswer)
-
-                HStack(alignment: .top, spacing: 10) {
-                    Text(result.selectedAnswer)
-                        .font(.system(.title3, design: .rounded))
-                        .fontWeight(.bold)
-                        .foregroundColor(.accentColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.accentColor.opacity(0.18))
-                        .cornerRadius(6)
-
-                    if let optionText = matchedOption?.text, !optionText.isEmpty {
-                        Text(optionText)
-                            .font(.body)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.primary)
-                            .lineSpacing(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                    } else {
-                        Spacer()
-                    }
-                }
-                .padding(8)
-                .background(Color(NSColor.controlBackgroundColor).opacity(0.8))
-                .cornerRadius(6)
-            }
-
-            // 3. Optional expandable list of all parsed choices
-            if let question = coordinator.lastParsedQuestion, question.options.count > 1 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Button(action: {
-                        showAllOptions.toggle()
-                        onUserInteraction()
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: showAllOptions ? "chevron.down" : "chevron.right")
-                                .font(.caption2)
-                            Text(showAllOptions ? "Hide all choices" : "View all \(question.options.count) choices")
-                                .font(.caption)
-                        }
-                        .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.plain)
-
-                    if showAllOptions {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(question.options) { opt in
-                                let isSelected = isOptionSelected(opt.label, answer: result.selectedAnswer)
-                                HStack(alignment: .top, spacing: 6) {
-                                    Text("[\(opt.label)]")
-                                        .font(.system(.caption, design: .monospaced))
-                                        .fontWeight(isSelected ? .bold : .regular)
-                                        .foregroundColor(isSelected ? .accentColor : .secondary)
-
-                                    Text(opt.text)
-                                        .font(.caption)
-                                        .fontWeight(isSelected ? .semibold : .regular)
-                                        .foregroundColor(isSelected ? .primary : .secondary)
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(isSelected ? Color.accentColor.opacity(0.1) : Color.clear)
-                                .cornerRadius(4)
-                            }
-                        }
-                        .padding(6)
-                        .background(Color(NSColor.controlBackgroundColor).opacity(0.5))
-                        .cornerRadius(6)
-                    }
-                }
-            }
-
-            // 4. Explanation
-            VStack(alignment: .leading, spacing: 4) {
-                Text("EXPLANATION")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundColor(.secondary)
-
-                ScrollView {
-                    Text(result.explanation)
-                        .font(.caption)
+                if let optionText = matchedOption?.text, !optionText.isEmpty {
+                    Text(optionText)
+                        .font(.body)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
                         .lineSpacing(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
+                } else {
+                    Spacer()
                 }
-                .frame(maxHeight: 90)
             }
+            .padding(8)
+            .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
+            .cornerRadius(8)
 
-            Divider()
-
-            // 5. Metadata Footer
-            HStack {
-                Text("Confidence: \(Int(result.confidence * 100))%")
-                    .font(.caption2)
+            // 3. Explanation
+            if !result.explanation.isEmpty {
+                Text(result.explanation)
+                    .font(.caption)
                     .foregroundColor(.secondary)
-
-                Text("•")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-
-                Text("\(String(format: "%.2f", result.durationSeconds))s")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-
-                Spacer()
-
-                Text("Hover to pause")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .lineLimit(4)
             }
         }
     }
@@ -312,13 +216,5 @@ public struct FloatingResultView: View {
         }
 
         return nil
-    }
-
-    private func isOptionSelected(_ label: String, answer: String) -> Bool {
-        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        if label.caseInsensitiveCompare(trimmed) == .orderedSame {
-            return true
-        }
-        return trimmed.contains("[\(label)]") || trimmed.contains("(\(label))") || trimmed.starts(with: "\(label).")
     }
 }

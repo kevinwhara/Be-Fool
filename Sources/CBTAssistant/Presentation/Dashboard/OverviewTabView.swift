@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Overview tab displaying live system status, current question and AI result, and quick actions.
+/// Minimalist Overview tab displaying live readiness state and the most recent question analysis.
 public struct OverviewTabView: View {
     @ObservedObject var coordinator: AppCoordinator
 
@@ -10,92 +10,141 @@ public struct OverviewTabView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                systemStatusCard
-                aiAnalysisSection
-                parsedQuestionSection
-                quickActionsSection
+            VStack(alignment: .leading, spacing: 20) {
+                heroStatusCard
+                recentAnalysisSection
             }
-            .padding(20)
+            .padding(24)
         }
     }
 
-    private var systemStatusCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("System Status")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundColor(.secondary)
+    // MARK: - Hero Status
 
-            VStack(spacing: 8) {
-                statusRow(
-                    title: "Processing State",
-                    value: coordinator.processingStatus.displayText,
-                    icon: "sparkles",
-                    color: coordinator.processingStatus.isBusy ? .accentColor : .primary
-                )
-                Divider()
-                statusRow(
-                    title: "Active AI Provider",
-                    value: coordinator.activeProviderKind.rawValue,
-                    icon: "cpu",
-                    color: .primary
-                )
-                Divider()
-                statusRow(
-                    title: "Global Shortcut",
-                    value: shortcutDescription,
-                    icon: "command",
-                    color: coordinator.shortcutConfiguration.isEnabled ? .primary : .secondary
-                )
-                Divider()
-                statusRow(
-                    title: "Screen Capture Access",
-                    value: capturePermissionDescription,
-                    icon: "macwindow",
-                    color: coordinator.capturePermissionStatus == .authorized ? .primary : .orange
-                )
-            }
-            .padding(14)
-            .background(Color(NSColor.controlBackgroundColor))
-            .cornerRadius(8)
-        }
-    }
+    private var heroStatusCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(coordinator.isServiceActive ? Color.green : Color.orange)
+                            .frame(width: 10, height: 10)
+                        Text(coordinator.isServiceActive ? "Be Fool is Active & Ready" : "Be Fool is Paused")
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                    }
 
-    @ViewBuilder
-    private var aiAnalysisSection: some View {
-        if let ai = coordinator.lastAIResponse {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("AI Analysis Result")
+                    Text("Press your shortcut or click Test Analysis below to capture and analyze the frontmost question.")
                         .font(.subheadline)
-                        .fontWeight(.semibold)
                         .foregroundColor(.secondary)
-                    Spacer()
-                    Text(ai.provider.rawValue)
-                        .font(.caption)
-                        .fontWeight(.bold)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.15))
-                        .foregroundColor(.accentColor)
-                        .cornerRadius(6)
+                        .padding(.top, 2)
                 }
 
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        Text("Suggested Answer:")
-                            .font(.body)
-                            .foregroundColor(.secondary)
+                Spacer()
 
+                Button(action: {
+                    coordinator.handleShortcutTriggered()
+                }) {
+                    Label("Test Analysis", systemImage: "sparkles")
+                        .fontWeight(.medium)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+            }
+
+            Divider()
+
+            // Quick Info Pill Row
+            HStack(spacing: 16) {
+                infoPill(
+                    icon: "command",
+                    label: "Trigger",
+                    value: coordinator.shortcutConfiguration.displayString
+                )
+
+                infoPill(
+                    icon: "cpu",
+                    label: "AI Model",
+                    value: "\(coordinator.activeProviderKind.rawValue) (\(coordinator.settingsStore.settings.model(for: coordinator.activeProviderKind)))"
+                )
+
+                infoPill(
+                    icon: "macwindow",
+                    label: "Screen Capture",
+                    value: coordinator.capturePermissionStatus == .authorized ? "Authorized" : "Action Needed"
+                )
+            }
+        }
+        .padding(18)
+        .background(Color(NSColor.controlBackgroundColor))
+        .cornerRadius(10)
+    }
+
+    private func infoPill(icon: String, label: String, value: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                Text(value)
+                    .font(.caption)
+                    .fontWeight(.medium)
+            }
+        }
+    }
+
+    // MARK: - Recent Analysis Section
+
+    @ViewBuilder
+    private var recentAnalysisSection: some View {
+        if let ai = coordinator.lastAIResponse, let question = coordinator.lastParsedQuestion {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Latest Analyzed Question")
+                        .font(.headline)
+                        .fontWeight(.semibold)
+
+                    Spacer()
+
+                    Text(ai.provider.rawValue)
+                        .font(.caption2)
+                        .fontWeight(.bold)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor.opacity(0.12))
+                        .foregroundColor(.accentColor)
+                        .cornerRadius(4)
+                }
+
+                VStack(alignment: .leading, spacing: 14) {
+                    // Question stem
+                    if !question.stem.isEmpty {
+                        Text(question.stem)
+                            .font(.body)
+                            .fontWeight(.medium)
+                            .foregroundColor(.primary)
+                            .lineSpacing(2)
+                    }
+
+                    // Suggested Answer
+                    HStack(spacing: 10) {
                         Text(ai.selectedAnswer)
                             .font(.system(.title3, design: .rounded))
                             .fontWeight(.bold)
-                            .foregroundColor(.primary)
+                            .foregroundColor(.accentColor)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
-                            .background(Color(NSColor.windowBackgroundColor))
+                            .background(Color.accentColor.opacity(0.14))
                             .cornerRadius(6)
+
+                        if let matched = matchingOption(for: ai.selectedAnswer, in: question) {
+                            Text(matched.text)
+                                .font(.body)
+                                .fontWeight(.semibold)
+                        }
 
                         Spacer()
 
@@ -104,164 +153,56 @@ public struct OverviewTabView: View {
                             .foregroundColor(.secondary)
                     }
 
-                    Divider()
-
-                    Text(ai.explanation)
-                        .font(.body)
-                        .foregroundColor(.primary)
-                        .lineSpacing(3)
-                }
-                .padding(14)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(8)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var parsedQuestionSection: some View {
-        if let question = coordinator.lastParsedQuestion {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Parsed Question Structure")
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.secondary)
-                    Spacer()
-
-                    Button(action: {
-                        Task {
-                            _ = try? await coordinator.analyzeCurrentQuestion()
-                        }
-                    }) {
-                        Label("Analyze with AI", systemImage: "sparkles")
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Text(question.type.rawValue)
-                        .font(.caption)
-                        .fontWeight(.bold)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.15))
-                        .foregroundColor(.accentColor)
-                        .cornerRadius(6)
-                }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(question.stem)
-                        .font(.body)
-                        .fontWeight(.medium)
-
-                    if !question.options.isEmpty {
+                    // Explanation
+                    if !ai.explanation.isEmpty {
                         Divider()
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(question.options) { option in
-                                HStack(alignment: .top, spacing: 8) {
-                                    Text("[\(option.label)]")
-                                        .font(.system(.body, design: .monospaced))
-                                        .fontWeight(.semibold)
-                                        .foregroundColor(.secondary)
-                                    Text(option.text)
-                                        .font(.body)
-                                    Spacer()
-                                }
-                            }
-                        }
-                    }
-
-                    if !question.warnings.isEmpty {
-                        Divider()
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(question.warnings) { warning in
-                                HStack(spacing: 6) {
-                                    Image(systemName: "exclamationmark.triangle.fill")
-                                        .foregroundColor(.orange)
-                                    Text(warning.message)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                        }
+                        Text(ai.explanation)
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                            .lineSpacing(2)
                     }
                 }
-                .padding(14)
+                .padding(16)
                 .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(8)
+                .cornerRadius(10)
+            }
+        } else {
+            // Calm Empty State
+            VStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 32))
+                    .foregroundColor(.secondary.opacity(0.6))
+                    .padding(.top, 20)
+
+                Text("No Questions Analyzed Yet")
+                    .font(.headline)
+                    .fontWeight(.medium)
+                    .foregroundColor(.secondary)
+
+                Text("Use your trigger shortcut \(coordinator.shortcutConfiguration.displayString) over any test question on screen to analyze.")
+                    .font(.caption)
+                    .foregroundColor(.secondary.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 320)
+                    .padding(.bottom, 20)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(24)
+            .background(Color(NSColor.controlBackgroundColor).opacity(0.5))
+            .cornerRadius(10)
+        }
+    }
+
+    private func matchingOption(for answer: String, in question: ParsedQuestion) -> ParsedOption? {
+        let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let match = question.options.first(where: { $0.label.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            return match
+        }
+        for opt in question.options {
+            if trimmed.contains("[\(opt.label)]") || trimmed.contains("(\(opt.label))") {
+                return opt
             }
         }
-    }
-
-    private var quickActionsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Quick Actions")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundColor(.secondary)
-
-            HStack(spacing: 12) {
-                Button(action: {
-                    coordinator.isServiceActive.toggle()
-                }) {
-                    Label(
-                        coordinator.isServiceActive ? "Pause Services" : "Resume Services",
-                        systemImage: coordinator.isServiceActive ? "pause.fill" : "play.fill"
-                    )
-                }
-                .buttonStyle(.bordered)
-
-                Button(action: {
-                    coordinator.updateProcessingStatus(.idle)
-                }) {
-                    Label("Reset Status", systemImage: "arrow.counterclockwise")
-                }
-                .buttonStyle(.bordered)
-
-                Button(action: {
-                    coordinator.handleShortcutTriggered()
-                }) {
-                    Label("Capture & Parse", systemImage: "camera.fill")
-                }
-                .buttonStyle(.borderedProminent)
-
-                Spacer()
-            }
-        }
-    }
-
-    private func statusRow(title: String, value: String, icon: String, color: Color) -> some View {
-        HStack {
-            Image(systemName: icon)
-                .frame(width: 16)
-                .foregroundColor(.secondary)
-            Text(title)
-                .font(.body)
-            Spacer()
-            Text(value)
-                .font(.body)
-                .foregroundColor(color)
-        }
-    }
-
-    private var shortcutDescription: String {
-        switch coordinator.shortcutStatus {
-        case .registered(let combination):
-            return "\(combination) (Active)"
-        case .disabled:
-            return "Disabled"
-        case .error(let reason):
-            return "Error: \(reason)"
-        }
-    }
-
-    private var capturePermissionDescription: String {
-        switch coordinator.capturePermissionStatus {
-        case .authorized:
-            return "Authorized"
-        case .denied:
-            return "Denied (Action Required)"
-        case .notDetermined:
-            return "Not Determined"
-        }
+        return nil
     }
 }
