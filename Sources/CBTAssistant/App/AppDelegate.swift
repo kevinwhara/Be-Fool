@@ -27,6 +27,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         // Register global shortcut if configured
         AppCoordinator.shared.setupShortcut()
 
+        // Automatically check for updates quietly in background after launch
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            await AppCoordinator.shared.checkForUpdates()
+        }
+
         // Capture initial window if already present
         if let firstWindow = NSApp.windows.first {
             firstWindow.delegate = self
