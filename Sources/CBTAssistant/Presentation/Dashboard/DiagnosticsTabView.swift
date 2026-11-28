@@ -14,12 +14,133 @@ public struct DiagnosticsTabView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                softwareUpdateSection
                 applicationInfoSection
                 systemEnvironmentSection
                 subsystemStatusSection
                 actionsSection
             }
             .padding(20)
+        }
+    }
+
+    private var softwareUpdateSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Software Updates")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundColor(.secondary)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Current Version: v\(CBTAppInfo.version)")
+                            .font(.headline)
+                        Text("Release Channel: GitHub Releases (\(CBTAppInfo.githubRepo))")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+
+                    Button(action: {
+                        Task {
+                            await coordinator.checkForUpdates()
+                        }
+                    }) {
+                        HStack(spacing: 6) {
+                            if coordinator.updateCheckResult == .checking {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                            }
+                            Text("Check for Updates")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(coordinator.updateCheckResult == .checking)
+                }
+
+                Divider()
+
+                switch coordinator.updateCheckResult {
+                case .idle:
+                    HStack(spacing: 6) {
+                        Image(systemName: "info.circle")
+                            .foregroundColor(.secondary)
+                        Text("Click 'Check for Updates' to verify against latest GitHub release.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                case .checking:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Connecting to GitHub...")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                case .upToDate:
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundColor(.green)
+                        Text("You are using the latest version of Be Fool (v\(CBTAppInfo.version)).")
+                            .font(.caption)
+                            .foregroundColor(.primary)
+                    }
+
+                case .updateAvailable(let version, let notes, let downloadURL):
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .foregroundColor(.accentColor)
+                                .font(.title3)
+                            Text("New Version Available: \(version)")
+                                .font(.headline)
+                                .foregroundColor(.accentColor)
+                            Spacer()
+                            if let url = downloadURL {
+                                Button("Download Update") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+
+                        if !notes.isEmpty {
+                            Text("Release Notes:")
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                            ScrollView {
+                                Text(notes)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .frame(maxHeight: 80)
+                            .padding(8)
+                            .background(Color(NSColor.textBackgroundColor))
+                            .cornerRadius(6)
+                        }
+                    }
+                    .padding(10)
+                    .background(Color.accentColor.opacity(0.1))
+                    .cornerRadius(8)
+
+                case .failed(let reason):
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text("Could not check updates: \(reason)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .padding(14)
+            .background(Color(NSColor.controlBackgroundColor))
+            .cornerRadius(8)
         }
     }
 
