@@ -20,3 +20,11 @@ dist/
 # Environment / Local Secrets
 .env
 *.local
+*.key
+.sparkle_priv.key
+
+# Local Release Documentation (Private)
+RELEASE_GUIDE.md
+PANDUAN_RELEASE.md
+
+

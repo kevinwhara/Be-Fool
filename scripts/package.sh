@@ -9,18 +9,27 @@ OUTPUT_APP="$BUILD_DIR/$BUNDLE_NAME"
 CONTENTS_DIR="$OUTPUT_APP/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
+FRAMEWORKS_DIR="$CONTENTS_DIR/Frameworks"
 
 echo "==> Building $APP_NAME (Release)..."
 swift build -c release
 
-RELEASE_BIN="$(swift build -c release --show-bin-path)/$APP_NAME"
+RELEASE_BIN_DIR="$(swift build -c release --show-bin-path)"
+RELEASE_BIN="$RELEASE_BIN_DIR/$APP_NAME"
 
 echo "==> Packaging into $OUTPUT_APP..."
 rm -rf "$OUTPUT_APP"
-mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$DIST_DIR"
+mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$FRAMEWORKS_DIR" "$DIST_DIR"
 
 cp "$RELEASE_BIN" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
+
+# Copy Sparkle framework
+if [ -d "$RELEASE_BIN_DIR/Sparkle.framework" ]; then
+    echo "  ✓ Installing Sparkle.framework..."
+    cp -R "$RELEASE_BIN_DIR/Sparkle.framework" "$FRAMEWORKS_DIR/Sparkle.framework"
+    install_name_tool -add_rpath @executable_path/../Frameworks "$MACOS_DIR/$APP_NAME" 2>/dev/null || true
+fi
 
 # Copy App Icon & Logo assets
 if [ -f "Resources/AppIcon.icns" ]; then
@@ -63,9 +72,9 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.1</string>
+    <string>1.0.2</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>3</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.education</string>
     <key>LSMinimumSystemVersion</key>
@@ -80,11 +89,21 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <string>Be Fool utilizes accessibility services to read displayed test questions when authorized.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Be Fool. All rights reserved.</string>
+    <key>SUFeedURL</key>
+    <string>https://raw.githubusercontent.com/kevinwhara/Be-Fool/main/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>7cLr9662vK2QLtUywifBwVUvCl/c6N03xpik62gXMKA=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
 </dict>
 </plist>
 EOF
 
 echo "==> Signing application bundle..."
+if [ -d "$FRAMEWORKS_DIR/Sparkle.framework" ]; then
+    codesign --force --deep --sign - "$FRAMEWORKS_DIR/Sparkle.framework"
+fi
+
 if [ -f "Resources/BeFool.entitlements" ]; then
     codesign --force --deep --sign - --entitlements "Resources/BeFool.entitlements" "$OUTPUT_APP"
 else
@@ -95,13 +114,13 @@ echo "==> Verifying bundle signature integrity..."
 codesign --verify --deep --strict --verbose=2 "$OUTPUT_APP"
 
 echo "==> Creating distribution archives in $DIST_DIR..."
-ZIP_NAME="BeFool-1.0.1.zip"
+ZIP_NAME="BeFool-1.0.2.zip"
 rm -f "$DIST_DIR/$ZIP_NAME"
 ditto -c -k --keepParent "$OUTPUT_APP" "$DIST_DIR/$ZIP_NAME"
 echo "  ✓ Created $DIST_DIR/$ZIP_NAME"
 
 # Create DMG if hdiutil is present
-DMG_NAME="BeFool-1.0.1.dmg"
+DMG_NAME="BeFool-1.0.2.dmg"
 rm -f "$DIST_DIR/$DMG_NAME"
 hdiutil create -volname "Be Fool" -srcfolder "$OUTPUT_APP" -ov -format UDZO "$DIST_DIR/$DMG_NAME" > /dev/null
 echo "  ✓ Created $DIST_DIR/$DMG_NAME"

@@ -43,8 +43,12 @@ public struct DiagnosticsTabView: View {
                     Spacer()
 
                     Button(action: {
-                        Task {
-                            await coordinator.checkForUpdates()
+                        if Bundle.main.bundleURL.pathExtension == "app" {
+                            SparkleController.shared.checkForUpdates()
+                        } else {
+                            Task {
+                                await coordinator.checkForUpdates()
+                            }
                         }
                     }) {
                         HStack(spacing: 6) {
@@ -53,7 +57,7 @@ public struct DiagnosticsTabView: View {
                             } else {
                                 Image(systemName: "arrow.triangle.2.circlepath")
                             }
-                            Text("Check for Updates")
+                            Text("Check for Updates...")
                         }
                     }
                     .buttonStyle(.borderedProminent)

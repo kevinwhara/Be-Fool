@@ -230,9 +230,13 @@ public final class MenuBarController: NSObject {
     }
 
     @objc private func handleCheckForUpdates() {
-        Task {
-            await coordinator.checkForUpdates()
-            coordinator.showDashboard()
+        if Bundle.main.bundleURL.pathExtension == "app" {
+            SparkleController.shared.checkForUpdates()
+        } else {
+            Task {
+                await coordinator.checkForUpdates()
+                coordinator.showDashboard()
+            }
         }
     }
 

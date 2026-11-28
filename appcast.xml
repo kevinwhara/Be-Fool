@@ -1,0 +1,36 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Be Fool</title>
+        <item>
+            <title>1.0.2</title>
+            <pubDate>Sat, 28 Nov 2026 13:17:46 +0700</pubDate>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.2/BeFool-1.0.2.zip" length="2802618" type="application/octet-stream" sparkle:edSignature="z8fDIm//0OR/uf2HJlJ8vlG6jKSilgMpQ2oa87MJ1mD1Q8XsVXhXLVL7slL9L31t+d7A6BfgPkT8Bov2REE0AA=="/>
+            <sparkle:deltas>
+                <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.2/Be%20Fool3-2.delta" sparkle:deltaFrom="2" length="2086" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Y9q31fTyLydsU1R90446z0vijbTnn4g+M5xF/+9mRsMKgJXzlTQyLuVP/B4jaR+SwuBDvg3/5yPsxolIKPQWCA=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
+            <title>1.0.1</title>
+            <pubDate>Sat, 28 Nov 2026 13:17:46 +0700</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.1/BeFool-1.0.1.zip" length="2802609" type="application/octet-stream" sparkle:edSignature="lPUZgMcfoo7jzbOGsaLcULlKxR4q+USt0Y2RL90Etpos9TG9+QNZ6mOnseuEk47c9YMIBLeHRMa2x4KhnZM7CQ=="/>
+        </item>
+        <item>
+            <title>1.0.0</title>
+            <pubDate>Sat, 28 Nov 2026 13:17:46 +0700</pubDate>
+            <sparkle:version>1</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.0/BeFool-1.0.0.zip" length="1747297" type="application/octet-stream"/>
+        </item>
+    </channel>
+</rss>
