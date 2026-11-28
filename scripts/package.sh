@@ -63,9 +63,9 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.0.1</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.education</string>
     <key>LSMinimumSystemVersion</key>
@@ -95,13 +95,13 @@ echo "==> Verifying bundle signature integrity..."
 codesign --verify --deep --strict --verbose=2 "$OUTPUT_APP"
 
 echo "==> Creating distribution archives in $DIST_DIR..."
-ZIP_NAME="BeFool-1.0.0.zip"
+ZIP_NAME="BeFool-1.0.1.zip"
 rm -f "$DIST_DIR/$ZIP_NAME"
 ditto -c -k --keepParent "$OUTPUT_APP" "$DIST_DIR/$ZIP_NAME"
 echo "  ✓ Created $DIST_DIR/$ZIP_NAME"
 
 # Create DMG if hdiutil is present
-DMG_NAME="BeFool-1.0.0.dmg"
+DMG_NAME="BeFool-1.0.1.dmg"
 rm -f "$DIST_DIR/$DMG_NAME"
 hdiutil create -volname "Be Fool" -srcfolder "$OUTPUT_APP" -ov -format UDZO "$DIST_DIR/$DMG_NAME" > /dev/null
 echo "  ✓ Created $DIST_DIR/$DMG_NAME"
