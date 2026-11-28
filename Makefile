@@ -1,36 +1,25 @@
-.PHONY: all setup build release test package run clean help
+# Be Fool (CBT Assistant) — Windows Native C# / WPF Makefile
+
+.PHONY: all setup build test package run clean
 
 all: build
 
 setup:
-	@./scripts/setup.sh
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
 
 build:
-	@./scripts/build.sh debug
-
-release:
-	@./scripts/build.sh release
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1
 
 test:
-	@./scripts/test.sh
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
 
 package:
-	@./scripts/package.sh
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
 
-run: build
-	@swift run CBTAssistant
+run: package
+	start "" "build\Be Fool\BeFool.exe"
 
 clean:
-	@echo "==> Cleaning build artifacts..."
-	@rm -rf .build build
-	@echo "==> Clean complete."
-
-help:
-	@echo "Be Fool Build Targets:"
-	@echo "  make setup    - Inspect environment and resolve package dependencies"
-	@echo "  make build    - Build debug binary"
-	@echo "  make release  - Build release binary"
-	@echo "  make test     - Run Swift test suite"
-	@echo "  make package  - Build release binary and assemble macOS .app bundle"
-	@echo "  make run      - Build and run debug executable"
-	@echo "  make clean    - Remove build outputs"
+	if exist build rmdir /s /q build
+	if exist bin rmdir /s /q bin
+	if exist obj rmdir /s /q obj

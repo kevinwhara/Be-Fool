@@ -1,91 +1,39 @@
-# CBT Assistant — Session Handoff
+# Be Fool (CBT Assistant) — Session Handoff (Windows Native Edition)
 
 ## Purpose
 
-This document allows an AI coding agent to resume development from the last verified project state.
+This document allows an AI coding agent or developer to inspect and resume development from the verified Windows Native C# / WPF state.
 
 ## Current State
 
-- Current Milestone: Milestone 10 (Milestone 9 Completed)
-- Last Completed Task: Milestone 9 — Multi-provider Integration
-- Current Task: Milestone 10 — Floating Result Window
-- Working Tree: Clean, uncommitted files present in git
-- Build Status: Verified Passing (`swift build`, `make package`)
-- Test Status: Verified Passing (`swift test` — 28 tests passed)
+- Overall Status: Complete & Verified (Milestones 0–14 Completed on Windows)
+- Platform: Windows 10 / 11 Native (`C#` / `.NET Framework 4.8` / `WPF` / `Win32` / `WinRT`)
+- Build Status: Verified Passing (`scripts/build.ps1`, `scripts/package.ps1` -> `BeFool.exe` with `AppIcon.ico`)
+- Test Status: Verified Passing (`scripts/test.ps1` — 45/45 automated unit & integration tests passed)
 
-## Last Verified Implementation
+## Verified Windows Module Mapping (1:1 Port from macOS Swift)
 
-- Full SPM setup and `.macOS(.v14)` toolchain verified.
-- Core models: `CBTError`, `ProcessingStatus`, `ShortcutStatus`, `CapturePermissionStatus`, `CBTAppInfo`.
-- Structured logging: `CBTLogger` (with `os.Logger` categories and secret redaction).
-- Central state: `AppCoordinator` (`@MainActor`).
-- AppKit lifecycle: `AppDelegate` with background process retention (`applicationShouldTerminateAfterLastWindowClosed = false`).
-- SwiftUI dashboard: `DashboardView` with live shortcut toggle, capture authorization status, accessibility toggle, OCR preview card, parsed question card, AI analysis result card, and quick actions.
-- App entry point: `CBTAssistantApp` (`@main`).
-- Menu bar status item & menu: `MenuBarController` (`NSStatusItem`, dynamic icon, menu actions, shortcut toggle, sleep/wake observers).
-- Global shortcut manager: `ShortcutManager` (Carbon `RegisterEventHotKey`).
-- Screen capture: `CapturePermissionManager`, `ScreenCaptureManager` (ScreenCaptureKit snapshot capture).
-- OCR engine: `VisionOCRService` (Apple Vision `VNRecognizeTextRequest`, coordinate normalization, confidence calculation).
-- Accessibility input: `AccessibilityReader` (with seamless OCR fallback and opt-in toggle).
-- Question parser: `QuestionParser` (Multiple-choice, True/False, Short Answer, gap and truncation warnings).
-- Multi-provider AI: `OpenAIProvider`, `GeminiProvider`, `ClaudeProvider`, `MockAIProvider`, `AIJSONHelper`, `AIResponseValidator`, `AIProviderManager` actor.
-- Unit tests: 28 tests passing in `Tests/CBTAssistantTests/CBTAssistantTests.swift`.
+| Module | macOS Original | Windows Native Implementation |
+|---|---|---|
+| Entry & Lifecycle | `CBTAssistantApp.swift` + `AppDelegate.swift` | [CBTAssistantApp.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/App/CBTAssistantApp.cs) (`ShutdownMode.OnExplicitShutdown`, DPI-aware) |
+| Central Coordinator | `AppCoordinator.swift` | [AppCoordinator.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/App/AppCoordinator.cs) (`INotifyPropertyChanged`, async cancellation & debounce) |
+| System Tray / Menu Bar | `MenuBarController.swift` (`NSStatusItem`) | [MenuBarController.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Presentation/MenuBar/MenuBarController.cs) (`NotifyIcon`, dynamic GDI+ badge, `SystemEvents.PowerModeChanged`) |
+| Global Trigger (4 Modes) | `ShortcutManager.swift` (`Carbon` + `NSEvent`) | [ShortcutManager.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Input/ShortcutManager.cs) (Win32 `RegisterHotKey` + `WH_KEYBOARD_LL` for Double-Tap & Keyword) |
+| In-Memory Screen Capture | `ScreenCaptureManager.swift` (`ScreenCaptureKit`) | [ScreenCaptureManager.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Capture/ScreenCaptureManager.cs) (`Graphics.CopyFromScreen` + `gdi32.dll` physical DPI into RAM `Bitmap`) |
+| Accessibility Inspection | `AccessibilityReader.swift` (`AXUIElement`) | [AccessibilityReader.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Accessibility/AccessibilityReader.cs) (Windows UI Automation `AutomationElement.FocusedElement`) |
+| Native OCR Engine | `VisionOCRService.swift` (`Apple Vision`) | [VisionOCRService.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/OCR/VisionOCRService.cs) (`Windows.Media.Ocr.OcrEngine` + `InMemoryRandomAccessStream`) |
+| Question Parser | `QuestionParser.swift` | [QuestionParser.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Parser/QuestionParser.cs) (Multiple-Choice, True/False, Short Answer, gap & truncation warnings) |
+| Multi-Provider AI | `OpenAIProvider`, `GeminiProvider`, `ClaudeProvider`, `MockAIProvider` | [AIProviderManager.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/AI/AIProviderManager.cs), [OpenAIProvider.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/AI/Providers/OpenAIProvider.cs), [GeminiProvider.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/AI/Providers/GeminiProvider.cs), [ClaudeProvider.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/AI/Providers/ClaudeProvider.cs), [MockAIProvider.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/AI/Providers/MockAIProvider.cs) |
+| Non-Activating Floating Overlay | `FloatingWindowController.swift` (`NSPanel` `.nonactivatingPanel`) | [FloatingWindowController.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Presentation/FloatingWindow/FloatingWindowController.cs) (WPF `ShowActivated = false`, `Topmost = true`, Win32 `WS_EX_NOACTIVATE \| WS_EX_TOOLWINDOW`) |
+| 6-Tab Main Dashboard | `DashboardView.swift` + 6 Tab Views | [DashboardWindow.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Presentation/Dashboard/DashboardWindow.cs) (Overview, AI Providers, Shortcut, Capture & Privacy, History, Diagnostics) |
+| SQLite Persistence | `SQLiteDatabase.swift` (`libsqlite3`) | [SQLiteDatabase.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Storage/SQLiteDatabase.cs) (`C:\Windows\System32\winsqlite3.dll`, WAL mode, transactions, migrations) |
+| Secure API Key Storage | `KeychainManager.swift` (`SecItemAdd`) | [KeychainManager.cs](file:///C:/Users/lenov/Be-Fool/Sources/CBTAssistant/Storage/KeychainManager.cs) (`advapi32.dll` Windows Credential Manager `CredWriteW` / `CredReadW` / `CredDeleteW`) |
 
-## Current Files Being Modified
+## Quick Commands
 
-None.
-
-## Unfinished Work (Milestone 10)
-
-1. Implement `FloatingWindowController.swift` (`Sources/CBTAssistant/Presentation/FloatingWindow/FloatingWindowController.swift`) using AppKit `NSPanel` (`.floatingWindow`, `.nonactivatingPanel`).
-2. Implement `FloatingResultView.swift` in SwiftUI displaying:
-   - Processing spinner/state while capturing, recognizing, or analyzing.
-   - Selected answer prominent badge (`[A]`, `[B]`, etc.).
-   - Explanation text with clear typography.
-   - Manual close button.
-   - Auto-dismiss countdown progress indicator.
-## Current Milestone Status
-
-Milestone 13 (End-to-End Integration) is fully completed and verified.
-
-## Next Milestone: Milestone 14 — Packaging and Distribution
-
-### Tasks for Milestone 14:
-1. Final app bundle structure verification (`build/CBT Assistant.app`).
-2. Entitlements review (ScreenCaptureKit, Accessibility, Keychain access groups, Outgoing network connections).
-3. Test application execution outside build directory (e.g. `/Applications` or desktop folder).
-4. Create final distribution checklist and release verification documentation.
-5. Final project signoff.
-
-## Known Blockers
-
-None.
-
-## Important Architecture Constraints
-
-- Pure Swift native macOS application.
-- Floating result window uses AppKit `NSPanel` with lightweight SwiftUI content.
-- Must not steal focus unnecessarily (`.nonactivatingPanel`).
-- API keys stored strictly in macOS Keychain (`KeychainManager`), completely absent from SQLite.
-- Screenshots processed strictly in-memory (`CGImage` in RAM).
-- SQLite persistence (`libsqlite3`) with schema migrations (`DatabaseMigrations`).
-- Swift 6 strict concurrency (`@MainActor` for UI and AppKit delegates).
-- Swift Testing (`import Testing`) for automated tests.
-
-## Resume Instructions
-
-1. Read `AGENTS.md`.
-2. Read `README.md`.
-3. Read `docs/PRODUCT_SPEC.md`.
-4. Read `docs/TECHNICAL_DESIGN.md`.
-5. Read `docs/DEVELOPMENT_ROADMAP.md`.
-6. Read `docs/PROGRESS.md`.
-7. Verify build and tests with `make test`.
-8. Implement Milestone 14 tasks.
-
-## Session Notes
-
-- Date: 2026-11-16
-- Milestone 13 completed and verified (45/45 tests passing).
-- Packaged release binary: `build/CBT Assistant.app`.
-- Exact next command: Begin Milestone 14 implementation.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1
+```
