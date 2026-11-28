@@ -33,13 +33,14 @@ public struct HistoryTabView: View {
             } else {
                 HSplitView {
                     itemsListView
-                        .frame(minWidth: 260, maxWidth: 360)
+                        .frame(minWidth: 180, idealWidth: 230, maxWidth: 320)
 
                     detailView
-                        .frame(minWidth: 320)
+                        .frame(minWidth: 220, maxWidth: .infinity)
                 }
             }
         }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .alert(isPresented: $showClearConfirm) {
             Alert(
                 title: Text("Clear All History?"),
@@ -54,11 +55,11 @@ public struct HistoryTabView: View {
     }
 
     private var searchAndActionBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .foregroundColor(.secondary)
 
-            TextField("Search questions, options, or answers...", text: $searchQuery)
+            TextField("Search history...", text: $searchQuery)
                 .textFieldStyle(.plain)
 
             if !searchQuery.isEmpty {
@@ -76,6 +77,7 @@ public struct HistoryTabView: View {
                     showClearConfirm = true
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.small)
             }
         }
         .padding(.horizontal, 16)
