@@ -23,15 +23,26 @@ public struct FloatingResultView: View {
             Divider()
 
             switch coordinator.processingStatus {
-            case .capturing, .recognizingOCR, .parsingQuestion, .queryingAI:
+            case .capturing, .recognizingOCR, .parsingQuestion, .queryingAI, .matchingAnswerKey:
                 processingContent
             case .failed(let error):
                 errorContent(error)
             case .completed, .idle:
-                if let result = coordinator.lastAIResponse {
-                    resultContent(result)
-                } else {
-                    idlePlaceholderContent
+                switch coordinator.lastResultSource {
+                case .answerKey:
+                    if let match = coordinator.lastAnswerKeyMatch {
+                        answerKeyResultContent(match)
+                    } else {
+                        answerKeyNotFoundContent
+                    }
+                case .answerKeyNotFound:
+                    answerKeyNotFoundContent
+                case .ai, .none:
+                    if let result = coordinator.lastAIResponse {
+                        resultContent(result)
+                    } else {
+                        idlePlaceholderContent
+                    }
                 }
             }
         }
@@ -72,7 +83,25 @@ public struct FloatingResultView: View {
                 .font(.headline)
                 .fontWeight(.semibold)
 
-            if let ai = coordinator.lastAIResponse {
+            if coordinator.lastResultSource == .answerKey, let match = coordinator.lastAnswerKeyMatch {
+                Text("Answer Key • \(match.confidencePercentage)%")
+                    .font(.caption2)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.green.opacity(0.15))
+                    .foregroundColor(.green)
+                    .cornerRadius(4)
+            } else if coordinator.lastResultSource == .answerKeyNotFound {
+                Text("Answer Key")
+                    .font(.caption2)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.orange.opacity(0.15))
+                    .foregroundColor(.orange)
+                    .cornerRadius(4)
+            } else if let ai = coordinator.lastAIResponse {
                 Text(ai.provider.rawValue)
                     .font(.caption2)
                     .fontWeight(.medium)
@@ -174,6 +203,86 @@ public struct FloatingResultView: View {
                     .textSelection(.enabled)
                     .lineLimit(4)
             }
+        }
+    }
+
+    private func answerKeyResultContent(_ match: AnswerKeyMatchResult) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let question = coordinator.lastParsedQuestion, !question.stem.isEmpty {
+                Text(question.stem)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundColor(.primary.opacity(0.85))
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .lineLimit(3)
+            }
+
+            HStack(alignment: .center, spacing: 10) {
+                Text(match.primaryBadgeText)
+                    .font(.system(.title3, design: .rounded))
+                    .fontWeight(.bold)
+                    .foregroundColor(.green)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.green.opacity(0.14))
+                    .cornerRadius(6)
+
+                if let optionText = match.matchedOptionText, !optionText.isEmpty {
+                    Text(optionText)
+                        .font(.body)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                        .lineSpacing(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                } else {
+                    Spacer()
+                }
+            }
+            .padding(8)
+            .background(Color(NSColor.controlBackgroundColor).opacity(0.6))
+            .cornerRadius(8)
+
+            HStack {
+                Text("\(match.setName) • \(match.matchMethod.rawValue)")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+
+            if !match.item.explanation.isEmpty {
+                Text(match.item.explanation)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+                    .lineLimit(4)
+            }
+        }
+    }
+
+    private var answerKeyNotFoundContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let question = coordinator.lastParsedQuestion, !question.stem.isEmpty {
+                Text(question.stem)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "key.slash")
+                    .foregroundColor(.orange)
+                Text("No matching answer key found in active sets.")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+            .padding(.vertical, 4)
         }
     }
 

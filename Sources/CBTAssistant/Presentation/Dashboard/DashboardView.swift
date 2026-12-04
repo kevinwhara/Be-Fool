@@ -106,14 +106,24 @@ public struct DashboardView: View {
 
                 Spacer()
 
-                // Discreet Shortcut badge
-                Text(coordinator.shortcutConfiguration.displayString)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color(NSColor.controlBackgroundColor))
-                    .cornerRadius(6)
+                // Discreet Shortcut badges
+                HStack(spacing: 6) {
+                    Text("AI: \(coordinator.shortcutConfiguration.displayString)")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color(NSColor.controlBackgroundColor))
+                        .cornerRadius(6)
+
+                    Text("Key: \(coordinator.answerKeyShortcutConfiguration.displayString)")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color(NSColor.controlBackgroundColor))
+                        .cornerRadius(6)
+                }
             }
             .padding(.horizontal, 24)
             .padding(.top, 20)
@@ -126,6 +136,8 @@ public struct DashboardView: View {
                 switch selectedTab ?? .overview {
                 case .overview:
                     OverviewTabView(coordinator: coordinator)
+                case .answerKeys:
+                    AnswerKeysTabView(coordinator: coordinator)
                 case .settings:
                     SettingsTabView(coordinator: coordinator)
                 case .history:

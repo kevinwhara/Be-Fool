@@ -5,6 +5,9 @@ import Carbon
 public struct ShortcutTabView: View {
     @ObservedObject var coordinator: AppCoordinator
 
+    @State private var selectedSlot: ShortcutSlot = .aiAnalysis
+    @State private var isSyncingFromCoordinator: Bool = false
+
     @State private var isEnabled: Bool = true
     @State private var selectedMode: TriggerMode = .hotkey
 
@@ -26,6 +29,7 @@ public struct ShortcutTabView: View {
 
     private let availableKeys: [(name: String, code: UInt32)] = [
         ("C", 8),
+        ("K", 40),
         ("X", 7),
         ("A", 0),
         ("S", 1),
@@ -44,6 +48,7 @@ public struct ShortcutTabView: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                slotSelectorSection
                 activationToggleSection
                 modeSelectorSection
 
@@ -66,6 +71,29 @@ public struct ShortcutTabView: View {
         .onAppear {
             loadFromCoordinator()
         }
+        .onChange(of: selectedSlot) {
+            loadFromCoordinator()
+        }
+    }
+
+    private var slotSelectorSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: $selectedSlot) {
+                Text("AI Analysis (\(coordinator.shortcutConfiguration.displayString))").tag(ShortcutSlot.aiAnalysis)
+                Text("Answer Key (\(coordinator.answerKeyShortcutConfiguration.displayString))").tag(ShortcutSlot.answerKeyMatch)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            Text(selectedSlot == .aiAnalysis
+                 ? "Triggers screen capture, OCR, and AI provider analysis."
+                 : "Triggers screen capture, OCR, and offline Answer Key matching (no AI).")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(14)
+        .background(Color(NSColor.controlBackgroundColor))
+        .cornerRadius(8)
     }
 
     private var activationToggleSection: some View {
@@ -330,13 +358,21 @@ public struct ShortcutTabView: View {
         .cornerRadius(8)
     }
 
+    private var activeShortcutConfiguration: ShortcutConfiguration {
+        selectedSlot == .aiAnalysis ? coordinator.shortcutConfiguration : coordinator.answerKeyShortcutConfiguration
+    }
+
+    private var activeShortcutStatus: ShortcutStatus {
+        selectedSlot == .aiAnalysis ? coordinator.shortcutStatus : coordinator.answerKeyShortcutStatus
+    }
+
     private var previewBadge: some View {
         HStack(spacing: 8) {
             Text("Active Trigger:")
                 .font(.caption)
                 .foregroundColor(.secondary)
 
-            Text(coordinator.shortcutConfiguration.displayString)
+            Text(activeShortcutConfiguration.displayString)
                 .font(.system(.body, design: .monospaced))
                 .fontWeight(.bold)
                 .padding(.horizontal, 10)
@@ -354,7 +390,7 @@ public struct ShortcutTabView: View {
                 .foregroundColor(.secondary)
 
             HStack {
-                switch coordinator.shortcutStatus {
+                switch activeShortcutStatus {
                 case .registered(let combo):
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundColor(.green)
@@ -407,7 +443,8 @@ public struct ShortcutTabView: View {
     }
 
     private func loadFromCoordinator() {
-        let config = coordinator.shortcutConfiguration
+        isSyncingFromCoordinator = true
+        let config = activeShortcutConfiguration
         self.isEnabled = config.isEnabled
         self.selectedMode = config.mode
         self.useCommand = config.modifiers.contains(.command)
@@ -418,9 +455,14 @@ public struct ShortcutTabView: View {
         self.selectedFunctionKeyCode = config.functionKey.keyCode
         self.selectedDoubleTapKey = config.doubleTapKey
         self.keywordInput = config.keyword
+        DispatchQueue.main.async {
+            self.isSyncingFromCoordinator = false
+        }
     }
 
     private func applyConfiguration() {
+        guard !isSyncingFromCoordinator else { return }
+
         var mods: ShortcutModifiers = []
         if useCommand { mods.insert(.command) }
         if useShift { mods.insert(.shift) }
@@ -433,6 +475,7 @@ public struct ShortcutTabView: View {
         let fnName = ShortcutKey.availableFunctionKeys.first(where: { $0.keyCode == selectedFunctionKeyCode })?.name ?? "F8"
         let fnKey = ShortcutKey(keyCode: selectedFunctionKeyCode, name: fnName)
 
+        let defaultKeyword = selectedSlot == .aiAnalysis ? "bf" : "bk"
         let newConfig = ShortcutConfiguration(
             isEnabled: isEnabled,
             mode: selectedMode,
@@ -440,9 +483,13 @@ public struct ShortcutTabView: View {
             key: shortcutKey,
             functionKey: fnKey,
             doubleTapKey: selectedDoubleTapKey,
-            keyword: keywordInput.isEmpty ? "bf" : keywordInput
+            keyword: keywordInput.isEmpty ? defaultKeyword : keywordInput
         )
 
-        coordinator.updateShortcutConfiguration(newConfig)
+        if selectedSlot == .aiAnalysis {
+            coordinator.updateShortcutConfiguration(newConfig)
+        } else {
+            coordinator.updateAnswerKeyShortcutConfiguration(newConfig)
+        }
     }
 }

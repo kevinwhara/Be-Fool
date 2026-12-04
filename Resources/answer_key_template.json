@@ -1,0 +1,23 @@
+[
+  {
+    "number": 1,
+    "question": "Proses tumbuhan hijau membuat makanan sendiri dengan bantuan cahaya matahari disebut?",
+    "options": ["Respirasi", "Fotosintesis", "Transpirasi", "Fermentasi"],
+    "answer": "Fotosintesis",
+    "label": "B",
+    "explanation": "Fotosintesis berlangsung di kloroplas dengan bantuan klorofil dan cahaya matahari."
+  },
+  {
+    "number": 2,
+    "question": "Siapakah proklamator sekaligus presiden pertama Republik Indonesia?",
+    "options": ["Ir. Soekarno", "Mohammad Hatta", "Sutan Sjahrir", "Ki Hajar Dewantara"],
+    "answer": "Ir. Soekarno",
+    "label": "A",
+    "explanation": "Ir. Soekarno membacakan teks proklamasi pada 17 Agustus 1945."
+  },
+  {
+    "number": 3,
+    "question": "Ibu kota negara Australia adalah?",
+    "options": ["Sydney", "Melbourne", "Canberra", "Perth"]
+  }
+]

@@ -63,6 +63,7 @@ public struct ShortcutKey: Codable, Sendable, Hashable {
 
     // Common key presets
     public static let keyC = ShortcutKey(keyCode: 8, name: "C")
+    public static let keyK = ShortcutKey(keyCode: 40, name: "K")
     public static let keyX = ShortcutKey(keyCode: 7, name: "X")
     public static let keySpace = ShortcutKey(keyCode: 49, name: "Space")
     public static let keyReturn = ShortcutKey(keyCode: 36, name: "Return")
@@ -128,6 +129,17 @@ public struct ShortcutConfiguration: Codable, Sendable, Equatable {
         functionKey: .keyF8,
         doubleTapKey: .control,
         keyword: "bf"
+    )
+
+    /// Default trigger for Offline Answer Key matching: Command + Shift + K.
+    public static let defaultAnswerKey = ShortcutConfiguration(
+        isEnabled: true,
+        mode: .hotkey,
+        modifiers: [.command, .shift],
+        key: .keyK,
+        functionKey: .keyF9,
+        doubleTapKey: .option,
+        keyword: "bk"
     )
 
     /// Full human-readable display string based on active mode.

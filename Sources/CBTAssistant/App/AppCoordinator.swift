@@ -9,6 +9,8 @@ public final class AppCoordinator: ObservableObject {
     @Published public var processingStatus: ProcessingStatus = .idle
     @Published public var shortcutStatus: ShortcutStatus = .disabled
     @Published public var shortcutConfiguration: ShortcutConfiguration = .default
+    @Published public var answerKeyShortcutStatus: ShortcutStatus = .disabled
+    @Published public var answerKeyShortcutConfiguration: ShortcutConfiguration = .defaultAnswerKey
     @Published public var capturePermissionStatus: CapturePermissionStatus = .notDetermined
     @Published public var isAccessibilityEnabled: Bool = false
     @Published public var isServiceActive: Bool = true
@@ -19,6 +21,8 @@ public final class AppCoordinator: ObservableObject {
     @Published public var lastAccessibilityResult: AccessibilityExtractionResult?
     @Published public var lastParsedQuestion: ParsedQuestion?
     @Published public var lastAIResponse: AIAnalysisResponse?
+    @Published public var lastAnswerKeyMatch: AnswerKeyMatchResult?
+    @Published public var lastResultSource: AnalysisResultSource = .none
     @Published public var updateCheckResult: UpdateCheckResult = .idle
 
     public let shortcutManager: ShortcutManager
@@ -30,6 +34,8 @@ public final class AppCoordinator: ObservableObject {
     public let keychainManager: KeychainManaging
     public let settingsStore: SettingsStore
     public let historyStore: HistoryStore
+    public let answerKeyStore: AnswerKeyStore
+    public let answerKeyMatcher: AnswerKeyMatcher
     public let updateChecker: UpdateChecker
     public private(set) var floatingWindowController: FloatingWindowController?
 
@@ -46,6 +52,8 @@ public final class AppCoordinator: ObservableObject {
         keychainManager: KeychainManaging = KeychainManager.shared,
         settingsStore: SettingsStore = .shared,
         historyStore: HistoryStore = .shared,
+        answerKeyStore: AnswerKeyStore = .shared,
+        answerKeyMatcher: AnswerKeyMatcher = AnswerKeyMatcher(),
         updateChecker: UpdateChecker = UpdateChecker()
     ) {
         self.shortcutManager = shortcutManager
@@ -57,12 +65,15 @@ public final class AppCoordinator: ObservableObject {
         self.keychainManager = keychainManager
         self.settingsStore = settingsStore
         self.historyStore = historyStore
+        self.answerKeyStore = answerKeyStore
+        self.answerKeyMatcher = answerKeyMatcher
         self.updateChecker = updateChecker
 
         // Initialize state from persisted settings
         let currentSettings = settingsStore.settings
         self.activeProviderKind = currentSettings.activeProvider
         self.shortcutConfiguration = currentSettings.shortcutConfiguration
+        self.answerKeyShortcutConfiguration = currentSettings.answerKeyShortcutConfiguration
         self.isAccessibilityEnabled = currentSettings.isAccessibilityEnabled
 
         self.floatingWindowController = FloatingWindowController(coordinator: self)
@@ -113,16 +124,21 @@ public final class AppCoordinator: ObservableObject {
         settingsStore.update { $0.isAccessibilityEnabled = enabled }
     }
 
-    /// Configures and activates the global shortcut if enabled.
+    /// Configures and activates both global shortcuts (AI Analysis and Answer Key Match) if enabled.
     public func setupShortcut() {
+        setupAIShortcut()
+        setupAnswerKeyShortcut()
+    }
+
+    private func setupAIShortcut() {
         guard shortcutConfiguration.isEnabled else {
-            shortcutManager.unregister()
+            shortcutManager.unregister(slot: .aiAnalysis)
             self.shortcutStatus = .disabled
             return
         }
 
         do {
-            try shortcutManager.register(configuration: shortcutConfiguration) { [weak self] in
+            try shortcutManager.register(slot: .aiAnalysis, configuration: shortcutConfiguration) { [weak self] in
                 Task { @MainActor in
                     self?.handleShortcutTriggered()
                 }
@@ -130,18 +146,48 @@ public final class AppCoordinator: ObservableObject {
             self.shortcutStatus = .registered(combination: shortcutConfiguration.displayString)
         } catch let error as CBTError {
             self.shortcutStatus = .error(reason: error.localizedDescription)
-            CBTLogger.shared.error(CBTLogger.shared.shortcut, "Shortcut registration error: \(error.localizedDescription)")
+            CBTLogger.shared.error(CBTLogger.shared.shortcut, "AI Shortcut registration error: \(error.localizedDescription)")
         } catch {
             self.shortcutStatus = .error(reason: error.localizedDescription)
-            CBTLogger.shared.error(CBTLogger.shared.shortcut, "Unknown shortcut error: \(error.localizedDescription)")
+            CBTLogger.shared.error(CBTLogger.shared.shortcut, "Unknown AI shortcut error: \(error.localizedDescription)")
         }
     }
 
-    /// Updates shortcut configuration, persists to settings, and refreshes registration.
+    private func setupAnswerKeyShortcut() {
+        guard answerKeyShortcutConfiguration.isEnabled else {
+            shortcutManager.unregister(slot: .answerKeyMatch)
+            self.answerKeyShortcutStatus = .disabled
+            return
+        }
+
+        do {
+            try shortcutManager.register(slot: .answerKeyMatch, configuration: answerKeyShortcutConfiguration) { [weak self] in
+                Task { @MainActor in
+                    self?.handleAnswerKeyShortcutTriggered()
+                }
+            }
+            self.answerKeyShortcutStatus = .registered(combination: answerKeyShortcutConfiguration.displayString)
+        } catch let error as CBTError {
+            self.answerKeyShortcutStatus = .error(reason: error.localizedDescription)
+            CBTLogger.shared.error(CBTLogger.shared.shortcut, "Answer Key Shortcut registration error: \(error.localizedDescription)")
+        } catch {
+            self.answerKeyShortcutStatus = .error(reason: error.localizedDescription)
+            CBTLogger.shared.error(CBTLogger.shared.shortcut, "Unknown Answer Key shortcut error: \(error.localizedDescription)")
+        }
+    }
+
+    /// Updates AI shortcut configuration, persists to settings, and refreshes registration.
     public func updateShortcutConfiguration(_ newConfig: ShortcutConfiguration) {
         self.shortcutConfiguration = newConfig
         settingsStore.update { $0.shortcutConfiguration = newConfig }
-        setupShortcut()
+        setupAIShortcut()
+    }
+
+    /// Updates Answer Key shortcut configuration, persists to settings, and refreshes registration.
+    public func updateAnswerKeyShortcutConfiguration(_ newConfig: ShortcutConfiguration) {
+        self.answerKeyShortcutConfiguration = newConfig
+        settingsStore.update { $0.answerKeyShortcutConfiguration = newConfig }
+        setupAnswerKeyShortcut()
     }
 
     /// Updates active provider and persists to settings.
@@ -265,6 +311,164 @@ public final class AppCoordinator: ObservableObject {
         }
     }
 
+    /// Handles Answer Key hotkey trigger event: captures screen, runs OCR, and matches against local answer keys (no AI).
+    public func handleAnswerKeyShortcutTriggered() {
+        guard isServiceActive else {
+            CBTLogger.shared.info(CBTLogger.shared.shortcut, "Answer Key shortcut received but background services are paused")
+            return
+        }
+
+        guard !processingStatus.isBusy && activeWorkflowTask == nil else {
+            CBTLogger.shared.info(CBTLogger.shared.shortcut, "Answer Key shortcut received while workflow is already in progress; preventing duplicate trigger")
+            return
+        }
+
+        checkCapturePermission()
+        guard capturePermissionStatus == .authorized else {
+            CBTLogger.shared.warning(CBTLogger.shared.capture, "Capture attempted without authorized permission")
+            updateProcessingStatus(.failed(.capturePermissionDenied))
+            showDashboard()
+            return
+        }
+
+        CBTLogger.shared.info(CBTLogger.shared.shortcut, "Triggering offline Answer Key matching workflow")
+        updateProcessingStatus(.capturing)
+        floatingWindowController?.show()
+
+        activeWorkflowTask = Task { [weak self] in
+            guard let self = self else { return }
+            defer { self.activeWorkflowTask = nil }
+
+            do {
+                try Task.checkCancellation()
+                _ = try await self.performCapture()
+
+                try Task.checkCancellation()
+                try self.matchCurrentQuestionWithAnswerKey()
+            } catch is CancellationError {
+                CBTLogger.shared.info(CBTLogger.shared.lifecycle, "Answer Key workflow execution cancelled")
+                self.updateProcessingStatus(.idle)
+                self.floatingWindowController?.hide()
+            } catch let error as CBTError {
+                self.updateProcessingStatus(.failed(error))
+                self.floatingWindowController?.scheduleAutoDismiss(after: 3.0)
+            } catch {
+                self.updateProcessingStatus(.failed(.general(reason: error.localizedDescription)))
+                self.floatingWindowController?.scheduleAutoDismiss(after: 3.0)
+            }
+        }
+    }
+
+    /// Matches the currently parsed question against active local answer keys without calling AI.
+    @discardableResult
+    public func matchCurrentQuestionWithAnswerKey() throws -> AnswerKeyMatchResult? {
+        guard let question = lastParsedQuestion else {
+            let err = CBTError.parsingFailed(reason: "No parsed question available to match.")
+            updateProcessingStatus(.failed(err))
+            throw err
+        }
+
+        updateProcessingStatus(.matchingAnswerKey)
+        floatingWindowController?.show()
+
+        let activeItems = answerKeyStore.activeItemsWithSetName()
+        let match = answerKeyMatcher.match(question: question, against: activeItems)
+
+        self.lastAnswerKeyMatch = match
+        self.lastResultSource = match != nil ? .answerKey : .answerKeyNotFound
+        updateProcessingStatus(.completed)
+        floatingWindowController?.updatePositionAndSize()
+        floatingWindowController?.scheduleAutoDismiss(after: settingsStore.settings.autoDismissDelay)
+
+        if let match = match {
+            CBTLogger.shared.info(
+                CBTLogger.shared.lifecycle,
+                "Answer Key matched in '\(match.setName)' (\(match.confidencePercentage)% confidence)"
+            )
+        } else {
+            CBTLogger.shared.info(CBTLogger.shared.lifecycle, "No matching answer key found in active sets")
+        }
+
+        return match
+    }
+
+    /// Uses the active AI provider to generate answers for all pending (unanswered) items in an AnswerKeySet.
+    @discardableResult
+    public func fillPendingAnswerKeys(
+        in setId: UUID,
+        apiKey: String? = nil,
+        onProgress: @MainActor @escaping (Int, Int) -> Void = { _, _ in }
+    ) async throws -> Int {
+        let pending = answerKeyStore.pendingItems(in: setId)
+        guard !pending.isEmpty else { return 0 }
+
+        let effectiveKey = apiKey ?? keychainManager.getKey(for: activeProviderKind)
+        if activeProviderKind != .mock && (effectiveKey?.trimmingCharacters(in: .whitespaces).isEmpty ?? true) {
+            throw CBTError.apiKeyMissing(provider: activeProviderKind.rawValue)
+        }
+
+        let configuredModel = settingsStore.settings.model(for: activeProviderKind)
+        var filledCount = 0
+
+        for (index, item) in pending.enumerated() {
+            try Task.checkCancellation()
+            onProgress(index + 1, pending.count)
+
+            let parsedOptions = Self.parseStoredOptions(item.options)
+            let qType: QuestionType = parsedOptions.count >= 2 ? .multipleChoice : .shortAnswer
+            let question = ParsedQuestion(
+                type: qType,
+                stem: item.questionText,
+                options: parsedOptions,
+                rawText: ([item.questionText] + item.options).joined(separator: "\n")
+            )
+
+            let response = try await aiProviderManager.analyze(
+                question: question,
+                apiKey: effectiveKey,
+                model: configuredModel
+            )
+
+            var updated = item
+            let rawAnswer = response.selectedAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let matchedOpt = parsedOptions.first(where: { $0.label.caseInsensitiveCompare(rawAnswer) == .orderedSame }) {
+                updated.correctOptionLabel = matchedOpt.label.uppercased()
+                updated.correctAnswerText = matchedOpt.text
+            } else if rawAnswer.count == 1 && rawAnswer.rangeOfCharacter(from: .letters) != nil {
+                updated.correctOptionLabel = rawAnswer.uppercased()
+            } else {
+                updated.correctAnswerText = rawAnswer
+            }
+
+            if !response.explanation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                updated.explanation = response.explanation
+            }
+
+            answerKeyStore.updateItem(updated)
+            filledCount += 1
+        }
+
+        return filledCount
+    }
+
+    private static func parseStoredOptions(_ options: [String]) -> [ParsedOption] {
+        let fallbackLabels = ["A", "B", "C", "D", "E", "F"]
+        return options.enumerated().map { idx, raw in
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let regex = try? NSRegularExpression(pattern: #"^([A-Za-z])[\.\)\:]\s+(.+)$"#),
+               let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)),
+               let lRange = Range(match.range(at: 1), in: trimmed),
+               let tRange = Range(match.range(at: 2), in: trimmed) {
+                return ParsedOption(
+                    label: String(trimmed[lRange]).uppercased(),
+                    text: String(trimmed[tRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+                )
+            }
+            let label = idx < fallbackLabels.count ? fallbackLabels[idx] : "\(idx + 1)"
+            return ParsedOption(label: label, text: trimmed)
+        }
+    }
+
     /// Cancels currently active capture/analysis workflow.
     public func cancelActiveWorkflow() {
         if let task = activeWorkflowTask {
@@ -384,6 +588,7 @@ public final class AppCoordinator: ObservableObject {
                 model: configuredModel
             )
             self.lastAIResponse = response
+            self.lastResultSource = .ai
             updateProcessingStatus(.completed)
             floatingWindowController?.updatePositionAndSize()
 

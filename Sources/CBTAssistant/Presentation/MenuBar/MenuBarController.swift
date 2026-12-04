@@ -56,6 +56,13 @@ public final class MenuBarController: NSObject {
                 self?.rebuildMenu()
             }
             .store(in: &cancellables)
+
+        coordinator.$answerKeyShortcutStatus
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.rebuildMenu()
+            }
+            .store(in: &cancellables)
     }
 
     /// Updates the status bar button image according to active state.
@@ -69,7 +76,7 @@ public final class MenuBarController: NSObject {
             switch coordinator.processingStatus {
             case .idle, .completed:
                 symbolName = "sparkles"
-            case .capturing, .recognizingOCR, .parsingQuestion, .queryingAI:
+            case .capturing, .recognizingOCR, .parsingQuestion, .queryingAI, .matchingAnswerKey:
                 symbolName = "hourglass"
             case .failed:
                 symbolName = "exclamationmark.triangle"
@@ -93,19 +100,32 @@ public final class MenuBarController: NSObject {
         headerItem.isEnabled = false
         menu.addItem(headerItem)
 
-        // Shortcut status indicator
+        // Shortcut status indicators
         let shortcutTitle: String
         switch coordinator.shortcutStatus {
         case .registered(let combo):
-            shortcutTitle = "Shortcut: \(combo) (Active)"
+            shortcutTitle = "AI Shortcut: \(combo) (Active)"
         case .disabled:
-            shortcutTitle = "Shortcut: Disabled"
+            shortcutTitle = "AI Shortcut: Disabled"
         case .error(let reason):
-            shortcutTitle = "Shortcut Error: \(reason)"
+            shortcutTitle = "AI Shortcut Error: \(reason)"
         }
         let shortcutItem = NSMenuItem(title: shortcutTitle, action: nil, keyEquivalent: "")
         shortcutItem.isEnabled = false
         menu.addItem(shortcutItem)
+
+        let keyShortcutTitle: String
+        switch coordinator.answerKeyShortcutStatus {
+        case .registered(let combo):
+            keyShortcutTitle = "Answer Key Shortcut: \(combo) (Active)"
+        case .disabled:
+            keyShortcutTitle = "Answer Key Shortcut: Disabled"
+        case .error(let reason):
+            keyShortcutTitle = "Answer Key Shortcut Error: \(reason)"
+        }
+        let keyShortcutItem = NSMenuItem(title: keyShortcutTitle, action: nil, keyEquivalent: "")
+        keyShortcutItem.isEnabled = false
+        menu.addItem(keyShortcutItem)
 
         menu.addItem(NSMenuItem.separator())
 

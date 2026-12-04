@@ -156,8 +156,8 @@ struct CBTAssistantFoundationTests {
     func appInfo() {
         #expect(CBTAppInfo.appName == "Be Fool")
         #expect(CBTAppInfo.bundleIdentifier == "com.befool.app")
-        #expect(CBTAppInfo.version == "1.0.2")
-        #expect(CBTAppInfo.buildNumber == "3")
+        #expect(CBTAppInfo.version == "1.0.3")
+        #expect(CBTAppInfo.buildNumber == "4")
     }
 
     @Test("Verify OS deployment version")
@@ -1123,16 +1123,19 @@ struct CBTAssistantFoundationTests {
 
         // Apply migrations
         try DatabaseMigrations.applyAll(to: db)
+        let expectedVersion = DatabaseMigrations.migrations.count
         let v1 = try DatabaseMigrations.currentVersion(in: db)
-        #expect(v1 == 1)
+        #expect(v1 == expectedVersion)
 
         let applied = try DatabaseMigrations.getAppliedVersions(from: db)
         #expect(applied.contains(1))
+        #expect(applied.contains(2))
+        #expect(applied.contains(3))
 
         // Re-applying must be idempotent and succeed without errors
         try DatabaseMigrations.applyAll(to: db)
         let v2 = try DatabaseMigrations.currentVersion(in: db)
-        #expect(v2 == 1)
+        #expect(v2 == expectedVersion)
     }
 
     @Test("Verify SQLiteHistoryRepository insert, fetchAll, search, delete, and count")
@@ -1499,5 +1502,308 @@ struct CBTAssistantFoundationTests {
         #expect(release.name == "Be Fool v1.0.1")
         #expect(release.assets.count == 1)
         #expect(release.assets.first?.name == "BeFool-1.0.1.dmg")
+    }
+
+    // MARK: - Offline Answer Key & Dual Shortcut Tests
+
+    @Test("Verify SQLite v2 migration and AnswerKeyRepository CRUD")
+    func answerKeyMigrationAndRepositoryCRUD() throws {
+        let db = try SQLiteDatabase.inMemory()
+        try DatabaseMigrations.applyAll(to: db)
+
+        let repo = SQLiteAnswerKeyRepository(database: db)
+        let activeSet = AnswerKeySet(name: "Tryout UTBK", isActive: true)
+        let inactiveSet = AnswerKeySet(name: "Archived Quiz", isActive: false)
+
+        try repo.upsertSet(activeSet)
+        try repo.upsertSet(inactiveSet)
+
+        let item1 = AnswerKeyItem(
+            setId: activeSet.id,
+            questionNumber: 1,
+            questionText: "Proses tumbuhan hijau membuat makanan dengan bantuan cahaya matahari disebut?",
+            correctOptionLabel: "B",
+            correctAnswerText: "Fotosintesis",
+            explanation: "Fotosintesis terjadi di kloroplas."
+        )
+        let item2 = AnswerKeyItem(
+            setId: inactiveSet.id,
+            questionNumber: 1,
+            questionText: "Inactive question",
+            correctOptionLabel: "A",
+            correctAnswerText: "Hidden"
+        )
+
+        try repo.insertItems([item1, item2])
+
+        let sets = try repo.fetchAllSets()
+        #expect(sets.count == 2)
+
+        let activeItems = try repo.fetchActiveItemsWithSetName()
+        #expect(activeItems.count == 1)
+        #expect(activeItems.first?.setName == "Tryout UTBK")
+        #expect(activeItems.first?.item.correctAnswerText == "Fotosintesis")
+
+        try repo.deleteSet(id: activeSet.id)
+        let remainingSets = try repo.fetchAllSets()
+        #expect(remainingSets.count == 1)
+        #expect(try repo.fetchActiveItemsWithSetName().isEmpty)
+    }
+
+    @Test("Verify AnswerKeyMatcher handles OCR typos and shuffled option letters")
+    func answerKeyMatcherFuzzyAndShuffledOptions() {
+        let setId = UUID()
+        let storedItem = AnswerKeyItem(
+            setId: setId,
+            questionText: "Siapakah proklamator sekaligus presiden pertama Republik Indonesia?",
+            correctOptionLabel: "A", // Stored as A originally, but shuffled on screen to C!
+            correctAnswerText: "Ir. Soekarno",
+            explanation: "Soekarno membacakan proklamasi pada 17 Agustus 1945."
+        )
+
+        // OCR captured text with minor typo ("prokiamator", "pertarna") and shuffled options
+        let ocrQuestion = ParsedQuestion(
+            type: .multipleChoice,
+            stem: "12. Siapakah prokiamator sekaligus presiden pertarna Republik Indonesia?",
+            options: [
+                ParsedOption(label: "A", text: "Mohammad Hatta"),
+                ParsedOption(label: "B", text: "Sutan Sjahrir"),
+                ParsedOption(label: "C", text: "Ir. Soekarno"),
+                ParsedOption(label: "D", text: "Ki Hajar Dewantara")
+            ],
+            rawText: "12. Siapakah prokiamator sekaligus presiden pertarna Republik Indonesia?"
+        )
+
+        let matcher = AnswerKeyMatcher()
+        let match = matcher.match(question: ocrQuestion, against: [(setName: "Sejarah", item: storedItem)])
+
+        #expect(match != nil)
+        #expect(match?.matchedOptionLabel == "C")
+        #expect(match?.matchedOptionText == "Ir. Soekarno")
+        #expect(match?.matchMethod == .questionStem)
+        #expect((match?.confidence ?? 0) >= 0.65)
+
+        // Unrelated question should not match
+        let unrelated = ParsedQuestion(
+            type: .multipleChoice,
+            stem: "Berapakah hasil integral dari x kuadrat?",
+            options: [],
+            rawText: "Berapakah hasil integral dari x kuadrat?"
+        )
+        let noMatch = matcher.match(question: unrelated, against: [(setName: "Sejarah", item: storedItem)])
+        #expect(noMatch == nil)
+    }
+
+    @Test("Verify AnswerKeyMatcher falls back to question number for numbered keys")
+    func answerKeyMatcherQuestionNumberFallback() {
+        let setId = UUID()
+        let numberedItem = AnswerKeyItem(
+            setId: setId,
+            questionNumber: 7,
+            questionText: "Question #7",
+            correctOptionLabel: "D",
+            correctAnswerText: ""
+        )
+
+        let ocrQuestion = ParsedQuestion(
+            type: .multipleChoice,
+            stem: "7. Which protocol operates at the transport layer?",
+            options: [
+                ParsedOption(label: "A", text: "IP"),
+                ParsedOption(label: "B", text: "HTTP"),
+                ParsedOption(label: "C", text: "ARP"),
+                ParsedOption(label: "D", text: "TCP")
+            ],
+            rawText: "7. Which protocol operates at the transport layer?"
+        )
+
+        let matcher = AnswerKeyMatcher()
+        let match = matcher.match(question: ocrQuestion, against: [(setName: "Networking", item: numberedItem)])
+
+        #expect(match != nil)
+        #expect(match?.matchMethod == .questionNumber)
+        #expect(match?.matchedOptionLabel == "D")
+        #expect(match?.matchedOptionText == "TCP")
+    }
+
+    @Test("Verify AnswerKeyStore bulk paste and JSON import")
+    @MainActor
+    func answerKeyStoreBulkPasteAndJSONImport() throws {
+        let db = try SQLiteDatabase.inMemory()
+        try DatabaseMigrations.applyAll(to: db)
+        let store = AnswerKeyStore(repository: SQLiteAnswerKeyRepository(database: db))
+        let set = store.createSet(name: "Bulk Test")
+
+        let bulk = """
+        Ibu kota negara Jepang adalah? | Tokyo | Terletak di Pulau Honshu
+        1. B
+        2) Mitokondria
+        """
+        let importedCount = store.importBulkText(bulk, into: set.id)
+        #expect(importedCount == 3)
+        #expect(store.itemsBySet[set.id]?.count == 3)
+        #expect(store.itemsBySet[set.id]?[0].correctAnswerText == "Tokyo")
+        #expect(store.itemsBySet[set.id]?[1].correctOptionLabel == "B")
+        #expect(store.itemsBySet[set.id]?[2].correctAnswerText == "Mitokondria")
+
+        let json = """
+        [
+            {"number": 10, "question": "Rumus kimia air adalah?", "answer": "H2O", "label": "A", "explanation": "Dua hidrogen satu oksigen"}
+        ]
+        """.data(using: .utf8)!
+        let jsonCount = try store.importJSONData(json, into: set.id)
+        #expect(jsonCount == 1)
+        #expect(store.itemsBySet[set.id]?.count == 4)
+
+        let templateData = Data(AnswerKeyStore.jsonTemplateString.utf8)
+        let templateCount = try store.importJSONData(templateData, into: set.id)
+        #expect(templateCount == 3)
+        #expect(store.itemsBySet[set.id]?.count == 7)
+    }
+
+    @Test("Verify dual-slot ShortcutManager and AppCoordinator offline matching without AI")
+    @MainActor
+    func dualShortcutAndOfflineCoordinatorMatch() throws {
+        let db = try SQLiteDatabase.inMemory()
+        try DatabaseMigrations.applyAll(to: db)
+        let answerKeyStore = AnswerKeyStore(repository: SQLiteAnswerKeyRepository(database: db))
+        let set = answerKeyStore.createSet(name: "Offline Exam")
+        answerKeyStore.addItem(
+            to: set.id,
+            questionText: "What is the powerhouse of the cell?",
+            correctOptionLabel: "B",
+            correctAnswerText: "Mitochondria"
+        )
+
+        let manager = ShortcutManager()
+        let aiConfig = ShortcutConfiguration(isEnabled: true, mode: .keyword, keyword: "ai")
+        let keyConfig = ShortcutConfiguration(isEnabled: true, mode: .keyword, keyword: "ak")
+
+        try manager.register(slot: .aiAnalysis, configuration: aiConfig) {}
+        try manager.register(slot: .answerKeyMatch, configuration: keyConfig) {}
+        #expect(manager.isRegistered(slot: .aiAnalysis))
+        #expect(manager.isRegistered(slot: .answerKeyMatch))
+        manager.unregister(slot: .aiAnalysis)
+        #expect(!manager.isRegistered(slot: .aiAnalysis))
+        #expect(manager.isRegistered(slot: .answerKeyMatch))
+        manager.unregister()
+
+        let coordinator = AppCoordinator(
+            shortcutManager: manager,
+            settingsStore: SettingsStore(userDefaults: UserDefaults(suiteName: "test.answerkey.\(UUID().uuidString)")!, key: "k"),
+            historyStore: HistoryStore(repository: nil),
+            answerKeyStore: answerKeyStore
+        )
+        coordinator.lastParsedQuestion = ParsedQuestion(
+            type: .multipleChoice,
+            stem: "What is the powerhouse of the cell?",
+            options: [
+                ParsedOption(label: "A", text: "Ribosome"),
+                ParsedOption(label: "B", text: "Mitochondria")
+            ],
+            rawText: "What is the powerhouse of the cell?"
+        )
+
+        let result = try coordinator.matchCurrentQuestionWithAnswerKey()
+        #expect(result != nil)
+        #expect(coordinator.lastResultSource == .answerKey)
+        #expect(coordinator.lastAnswerKeyMatch?.matchedOptionLabel == "B")
+        #expect(coordinator.lastAIResponse == nil)
+    }
+
+    @Test("Verify PDFQuestionExtractor parses answered, trailing-key, and pending questions")
+    func pdfQuestionExtractorParsingMixedItems() {
+        let setId = UUID()
+        let samplePDFText = """
+        1. Proses tumbuhan membuat makanan dengan cahaya matahari disebut?
+        A. Respirasi
+        B. Fotosintesis
+        C. Transpirasi
+        Jawaban: B
+
+        2. Ibu kota negara Australia adalah?
+        A. Sydney
+        B. Melbourne
+        C. Canberra
+
+        3. Rumus kimia air adalah?
+        A. CO2
+        B. H2O
+        C. NaCl
+
+        Kunci Jawaban
+        2. C
+        """
+
+        let items = PDFQuestionExtractor.parseQuestions(from: samplePDFText, setId: setId)
+        #expect(items.count == 3)
+
+        // Item 1: inline answer resolved with options
+        #expect(items[0].questionNumber == 1)
+        #expect(items[0].hasAnswer == true)
+        #expect(items[0].correctOptionLabel == "B")
+        #expect(items[0].correctAnswerText == "Fotosintesis")
+        #expect(items[0].options.count == 3)
+
+        // Item 2: trailing answer key mapped to question #2
+        #expect(items[1].questionNumber == 2)
+        #expect(items[1].hasAnswer == true)
+        #expect(items[1].correctOptionLabel == "C")
+        #expect(items[1].correctAnswerText == "Canberra")
+
+        // Item 3: no answer provided -> Pending
+        #expect(items[2].questionNumber == 3)
+        #expect(items[2].hasAnswer == false)
+        #expect(items[2].options.count == 3)
+    }
+
+    @Test("Verify pending items are skipped by matcher until filled by AI")
+    @MainActor
+    func answerKeyPendingSkippedAndAIFill() async throws {
+        let db = try SQLiteDatabase.inMemory()
+        try DatabaseMigrations.applyAll(to: db)
+        let store = AnswerKeyStore(repository: SQLiteAnswerKeyRepository(database: db))
+        let set = store.createSet(name: "Mixed Set")
+
+        store.addItem(
+            to: set.id,
+            questionNumber: 1,
+            questionText: "Ibu kota negara Australia adalah?",
+            options: ["A. Sydney", "B. Melbourne", "C. Canberra", "D. Perth"]
+        )
+
+        #expect(store.pendingItems(in: set.id).count == 1)
+
+        // Matcher must skip unanswered items
+        let ocrQ = ParsedQuestion(
+            type: .multipleChoice,
+            stem: "Ibu kota negara Australia adalah?",
+            options: [
+                ParsedOption(label: "A", text: "Sydney"),
+                ParsedOption(label: "B", text: "Melbourne"),
+                ParsedOption(label: "C", text: "Canberra")
+            ],
+            rawText: "Ibu kota negara Australia adalah?"
+        )
+        let matcher = AnswerKeyMatcher()
+        #expect(matcher.match(question: ocrQ, against: store.activeItemsWithSetName()) == nil)
+
+        // Fill pending items via MockAIProvider
+        let coordinator = AppCoordinator(
+            shortcutManager: ShortcutManager(),
+            settingsStore: SettingsStore(userDefaults: UserDefaults(suiteName: "test.fill.\(UUID().uuidString)")!, key: "k"),
+            historyStore: HistoryStore(repository: nil),
+            answerKeyStore: store
+        )
+        coordinator.setActiveProviderKind(.mock)
+
+        let filled = try await coordinator.fillPendingAnswerKeys(in: set.id)
+        #expect(filled == 1)
+        #expect(store.pendingItems(in: set.id).isEmpty)
+        #expect(store.itemsBySet[set.id]?.first?.hasAnswer == true)
+
+        // Now matcher finds it offline!
+        let matched = matcher.match(question: ocrQ, against: store.activeItemsWithSetName())
+        #expect(matched != nil)
     }
 }

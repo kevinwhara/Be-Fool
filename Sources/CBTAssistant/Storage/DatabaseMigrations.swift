@@ -56,6 +56,42 @@ public struct DatabaseMigrations: Sendable {
             CREATE INDEX IF NOT EXISTS idx_history_created_at ON analysis_history(created_at);
             CREATE INDEX IF NOT EXISTS idx_history_provider ON analysis_history(provider);
             """
+        ),
+        DatabaseMigration(
+            version: 2,
+            description: "Add answer_key_sets and answer_key_items for offline answer key matching",
+            sql: """
+            CREATE TABLE IF NOT EXISTS answer_key_sets (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS answer_key_items (
+                id TEXT PRIMARY KEY,
+                set_id TEXT NOT NULL,
+                question_number INTEGER,
+                question_text TEXT NOT NULL,
+                normalized_stem TEXT NOT NULL,
+                correct_option_label TEXT,
+                correct_answer_text TEXT NOT NULL DEFAULT '',
+                explanation TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(set_id) REFERENCES answer_key_sets(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_answer_key_items_set_id ON answer_key_items(set_id);
+            CREATE INDEX IF NOT EXISTS idx_answer_key_items_stem ON answer_key_items(normalized_stem);
+            """
+        ),
+        DatabaseMigration(
+            version: 3,
+            description: "Add options_json column to answer_key_items for unanswered/PDF questions",
+            sql: """
+            ALTER TABLE answer_key_items ADD COLUMN options_json TEXT NOT NULL DEFAULT '[]';
+            """
         )
     ]
 

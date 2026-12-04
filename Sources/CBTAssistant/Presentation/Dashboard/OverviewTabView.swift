@@ -41,14 +41,25 @@ public struct OverviewTabView: View {
 
                 Spacer()
 
-                Button(action: {
-                    coordinator.handleShortcutTriggered()
-                }) {
-                    Label("Test Analysis", systemImage: "sparkles")
-                        .fontWeight(.medium)
+                HStack(spacing: 8) {
+                    Button(action: {
+                        coordinator.handleAnswerKeyShortcutTriggered()
+                    }) {
+                        Label("Match Key", systemImage: "key.fill")
+                            .fontWeight(.medium)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.regular)
+
+                    Button(action: {
+                        coordinator.handleShortcutTriggered()
+                    }) {
+                        Label("Test AI", systemImage: "sparkles")
+                            .fontWeight(.medium)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.regular)
             }
 
             Divider()
@@ -57,14 +68,20 @@ public struct OverviewTabView: View {
             HStack(spacing: 16) {
                 infoPill(
                     icon: "command",
-                    label: "Trigger",
+                    label: "AI Trigger",
                     value: coordinator.shortcutConfiguration.displayString
+                )
+
+                infoPill(
+                    icon: "key.fill",
+                    label: "Key Trigger",
+                    value: coordinator.answerKeyShortcutConfiguration.displayString
                 )
 
                 infoPill(
                     icon: "cpu",
                     label: "AI Model",
-                    value: "\(coordinator.activeProviderKind.rawValue) (\(coordinator.settingsStore.settings.model(for: coordinator.activeProviderKind)))"
+                    value: "\(coordinator.activeProviderKind.rawValue)"
                 )
 
                 infoPill(

@@ -10,6 +10,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var isAccessibilityEnabled: Bool
     public var retentionDays: Int
     public var shortcutConfiguration: ShortcutConfiguration
+    public var answerKeyShortcutConfiguration: ShortcutConfiguration
 
     public static let `default` = AppSettings(
         activeProvider: .mock,
@@ -24,7 +25,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         isInMemoryOnlyCapture: true,
         isAccessibilityEnabled: false,
         retentionDays: 30,
-        shortcutConfiguration: .default
+        shortcutConfiguration: .default,
+        answerKeyShortcutConfiguration: .defaultAnswerKey
     )
 
     public init(
@@ -35,7 +37,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         isInMemoryOnlyCapture: Bool = true,
         isAccessibilityEnabled: Bool = false,
         retentionDays: Int = 30,
-        shortcutConfiguration: ShortcutConfiguration = .default
+        shortcutConfiguration: ShortcutConfiguration = .default,
+        answerKeyShortcutConfiguration: ShortcutConfiguration = .defaultAnswerKey
     ) {
         self.activeProvider = activeProvider
         self.providerModels = providerModels.isEmpty ? AppSettings.default.providerModels : providerModels
@@ -45,6 +48,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.isAccessibilityEnabled = isAccessibilityEnabled
         self.retentionDays = retentionDays
         self.shortcutConfiguration = shortcutConfiguration
+        self.answerKeyShortcutConfiguration = answerKeyShortcutConfiguration
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let def = AppSettings.default
+        self.activeProvider = try container.decodeIfPresent(AIProviderKind.self, forKey: .activeProvider) ?? def.activeProvider
+        self.providerModels = try container.decodeIfPresent([String: String].self, forKey: .providerModels) ?? def.providerModels
+        self.autoDismissDelay = try container.decodeIfPresent(Double.self, forKey: .autoDismissDelay) ?? def.autoDismissDelay
+        self.isHistoryEnabled = try container.decodeIfPresent(Bool.self, forKey: .isHistoryEnabled) ?? def.isHistoryEnabled
+        self.isInMemoryOnlyCapture = try container.decodeIfPresent(Bool.self, forKey: .isInMemoryOnlyCapture) ?? def.isInMemoryOnlyCapture
+        self.isAccessibilityEnabled = try container.decodeIfPresent(Bool.self, forKey: .isAccessibilityEnabled) ?? def.isAccessibilityEnabled
+        self.retentionDays = try container.decodeIfPresent(Int.self, forKey: .retentionDays) ?? def.retentionDays
+        self.shortcutConfiguration = try container.decodeIfPresent(ShortcutConfiguration.self, forKey: .shortcutConfiguration) ?? def.shortcutConfiguration
+        self.answerKeyShortcutConfiguration = try container.decodeIfPresent(ShortcutConfiguration.self, forKey: .answerKeyShortcutConfiguration) ?? def.answerKeyShortcutConfiguration
     }
 
     /// Returns configured model name for a given provider, or default if unset.

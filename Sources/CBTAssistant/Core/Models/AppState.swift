@@ -7,12 +7,13 @@ public enum ProcessingStatus: Equatable, Sendable {
     case recognizingOCR
     case parsingQuestion
     case queryingAI(provider: String)
+    case matchingAnswerKey
     case completed
     case failed(CBTError)
 
     public var isBusy: Bool {
         switch self {
-        case .capturing, .recognizingOCR, .parsingQuestion, .queryingAI:
+        case .capturing, .recognizingOCR, .parsingQuestion, .queryingAI, .matchingAnswerKey:
             return true
         case .idle, .completed, .failed:
             return false
@@ -31,6 +32,8 @@ public enum ProcessingStatus: Equatable, Sendable {
             return "Parsing Question..."
         case .queryingAI(let provider):
             return "Analyzing with \(provider)..."
+        case .matchingAnswerKey:
+            return "Matching Answer Key..."
         case .completed:
             return "Analysis Complete"
         case .failed(let error):
@@ -56,4 +59,12 @@ public enum CapturePermissionStatus: Equatable, Sendable {
     case authorized
     case notDetermined
     case denied
+}
+
+/// Indicates which workflow produced the latest result shown in the floating HUD.
+public enum AnalysisResultSource: Equatable, Sendable {
+    case none
+    case ai
+    case answerKey
+    case answerKeyNotFound
 }
