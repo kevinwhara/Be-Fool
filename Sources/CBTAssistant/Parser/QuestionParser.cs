@@ -231,7 +231,7 @@ namespace CBTAssistant.Parser
             if (lower == "sebelumnya" || lower == "< sebelumnya" || lower == "selanjutnya" || lower == "selanjutnya >" ||
                 lower == "sebelumnya selanjutnya" || lower == "tandai soal" || lower.StartsWith("sebelumnya ") ||
                 lower.Contains("tandai soal") || lower == "keterangan" || lower == "hentikan ujian" ||
-                lower.StartsWith("jawab ") || lower.EndsWith("utnya"))
+                lower.EndsWith(" selanjutnya") || lower.EndsWith(" selanjutnya >"))
             {
                 return true;
             }
