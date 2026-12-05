@@ -24,8 +24,18 @@ namespace CBTAssistant.Storage
         private static readonly HistoryStore _shared = new HistoryStore();
         public static HistoryStore Shared { get { return _shared; } }
 
+        private readonly object _itemsLock = new object();
         private List<HistoryItem> _items = new List<HistoryItem>();
-        public IReadOnlyList<HistoryItem> Items { get { return _items; } }
+        public IReadOnlyList<HistoryItem> Items
+        {
+            get
+            {
+                lock (_itemsLock)
+                {
+                    return new List<HistoryItem>(_items);
+                }
+            }
+        }
 
         public IHistoryRepository Repository { get; private set; }
         private readonly SettingsStore _settingsStore;
@@ -95,7 +105,10 @@ namespace CBTAssistant.Storage
         {
             if (!_settingsStore.Settings.IsHistoryEnabled)
             {
-                _items = new List<HistoryItem>();
+                lock (_itemsLock)
+                {
+                    _items = new List<HistoryItem>();
+                }
                 return;
             }
 
@@ -103,12 +116,19 @@ namespace CBTAssistant.Storage
 
             try
             {
-                _items = Repository.FetchAll(null);
+                List<HistoryItem> fetched = Repository.FetchAll(null);
+                lock (_itemsLock)
+                {
+                    _items = fetched;
+                }
             }
             catch (Exception ex)
             {
                 CBTLogger.Shared.Warning(CBTLogger.Shared.Storage, "Failed to fetch history from SQLite: " + ex.Message);
-                _items = new List<HistoryItem>();
+                lock (_itemsLock)
+                {
+                    _items = new List<HistoryItem>();
+                }
             }
         }
 
@@ -123,7 +143,11 @@ namespace CBTAssistant.Storage
                 try
                 {
                     Repository.DeleteOlderThan(days);
-                    _items = Repository.FetchAll(null);
+                    List<HistoryItem> fetched = Repository.FetchAll(null);
+                    lock (_itemsLock)
+                    {
+                        _items = fetched;
+                    }
                     RaiseChanged();
                 }
                 catch
@@ -140,7 +164,10 @@ namespace CBTAssistant.Storage
                 return;
             }
 
-            _items.Insert(0, item);
+            lock (_itemsLock)
+            {
+                _items.Insert(0, item);
+            }
 
             if (Repository != null)
             {
@@ -160,7 +187,10 @@ namespace CBTAssistant.Storage
 
         public void Delete(Guid id)
         {
-            _items.RemoveAll(delegate(HistoryItem x) { return x.Id == id; });
+            lock (_itemsLock)
+            {
+                _items.RemoveAll(delegate(HistoryItem x) { return x.Id == id; });
+            }
 
             if (Repository != null)
             {
@@ -180,7 +210,10 @@ namespace CBTAssistant.Storage
 
         public void ClearAll()
         {
-            _items.Clear();
+            lock (_itemsLock)
+            {
+                _items.Clear();
+            }
 
             if (Repository != null)
             {
@@ -203,7 +236,10 @@ namespace CBTAssistant.Storage
             string trimmed = (query ?? string.Empty).Trim();
             if (string.IsNullOrEmpty(trimmed))
             {
-                return new List<HistoryItem>(_items);
+                lock (_itemsLock)
+                {
+                    return new List<HistoryItem>(_items);
+                }
             }
 
             if (Repository != null)
@@ -218,8 +254,13 @@ namespace CBTAssistant.Storage
             }
 
             string lower = trimmed.ToLowerInvariant();
+            List<HistoryItem> snapshot;
+            lock (_itemsLock)
+            {
+                snapshot = new List<HistoryItem>(_items);
+            }
             List<HistoryItem> matches = new List<HistoryItem>();
-            foreach (HistoryItem item in _items)
+            foreach (HistoryItem item in snapshot)
             {
                 if ((item.QuestionStem ?? string.Empty).ToLowerInvariant().Contains(lower) ||
                     (item.SelectedAnswer ?? string.Empty).ToLowerInvariant().Contains(lower) ||

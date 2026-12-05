@@ -57,6 +57,11 @@ namespace CBTAssistant.Storage
                 if (status != SQLITE_OK || _db == IntPtr.Zero)
                 {
                     string msg = GetErrorMessage(_db);
+                    if (_db != IntPtr.Zero)
+                    {
+                        sqlite3_close_v2(_db);
+                        _db = IntPtr.Zero;
+                    }
                     throw CBTError.StorageError(string.Format("Cannot open SQLite database at {0}: {1}", DatabasePath, msg));
                 }
 
@@ -113,16 +118,19 @@ namespace CBTAssistant.Storage
 
         public void InTransaction(Action action)
         {
-            Execute("BEGIN IMMEDIATE TRANSACTION;");
-            try
+            lock (_lock)
             {
-                action();
-                Execute("COMMIT;");
-            }
-            catch
-            {
-                try { Execute("ROLLBACK;"); } catch { }
-                throw;
+                Execute("BEGIN IMMEDIATE TRANSACTION;");
+                try
+                {
+                    action();
+                    Execute("COMMIT;");
+                }
+                catch
+                {
+                    try { Execute("ROLLBACK;"); } catch { }
+                    throw;
+                }
             }
         }
 
