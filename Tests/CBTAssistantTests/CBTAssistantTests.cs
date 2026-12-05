@@ -227,6 +227,10 @@ namespace CBTAssistantTests
             // Milestone 13 End-to-End Integration Tests
             RunAsync("45. Verify complete End-to-End Pipeline, cancellation, debounce, and error recovery", TestFullEndToEndIntegrationPipelineAsync);
 
+            // Regression Tests for Bug Fixes
+            Run("46. Verify QuestionParser does not truncate Indonesian stems starting with 'Jawab ' or ending with 'berikutnya'", TestParserIndonesianStemNotTruncated);
+            Run("47. Verify AIResponseValidator rejects single-letter hallucination matching option substring", TestResponseValidatorSingleLetterSubstringRejection);
+
             Console.WriteLine("============================================================");
             Console.WriteLine(string.Format("Test Summary: {0} Passed, {1} Failed (Total: {2})", _passed, _failed, _passed + _failed));
             Console.WriteLine("============================================================");
@@ -1404,6 +1408,46 @@ namespace CBTAssistantTests
             {
                 if (File.Exists(tempSettingsFile)) File.Delete(tempSettingsFile);
             }
+        }
+
+        // 46
+        private static void TestParserIndonesianStemNotTruncated()
+        {
+            string raw = "Jawab pertanyaan berikut untuk soal berikutnya\nApa ibu kota Indonesia?\nA. Bandung\nB. Jakarta\nC. Surabaya\nD. Medan";
+            ParsedQuestion parsed = QuestionParser.Shared.Parse(raw);
+            Expect(parsed.Type == QuestionType.MultipleChoice, "Expected MultipleChoice");
+            Expect(parsed.Options.Count == 4, "Expected 4 options, got " + parsed.Options.Count);
+            Expect(parsed.Stem.Contains("ibu kota Indonesia"), "Stem was truncated unexpectedly");
+        }
+
+        // 47
+        private static void TestResponseValidatorSingleLetterSubstringRejection()
+        {
+            ParsedQuestion question = new ParsedQuestion(
+                QuestionType.MultipleChoice,
+                "Pilih kota di Sumatera:",
+                new List<ParsedOption>
+                {
+                    new ParsedOption("A", "Bandung"),
+                    new ParsedOption("B", "Jakarta"),
+                    new ParsedOption("C", "Surabaya"),
+                    new ParsedOption("D", "Medan")
+                },
+                "Pilih kota di Sumatera:"
+            );
+
+            // 'E' is not in A..D, even though 'Medan' contains 'e'
+            AIAnalysisResponse hallucinated = new AIAnalysisResponse(AIProviderKind.Mock, "test-model", "E", "Medan adalah kota di Sumatera.");
+            bool threw = false;
+            try
+            {
+                AIResponseValidator.Validate(hallucinated, question);
+            }
+            catch (CBTError)
+            {
+                threw = true;
+            }
+            Expect(threw, "Expected CBTError when single-letter hallucinated option 'E' is not in A..D");
         }
     }
 }
