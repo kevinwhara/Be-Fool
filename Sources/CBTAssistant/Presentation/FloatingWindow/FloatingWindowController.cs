@@ -27,6 +27,7 @@ namespace CBTAssistant.Presentation
         public Window Panel { get; private set; }
         private readonly AppCoordinator _coordinator;
         private CancellationTokenSource _dismissCts;
+        private long _dismissGeneration;
         private Border _rootCard;
         private StackPanel _contentStack;
         private bool _showAllOptions;
@@ -166,6 +167,10 @@ namespace CBTAssistant.Presentation
         public void Close()
         {
             CancelAutoDismiss();
+            if (_coordinator != null)
+            {
+                _coordinator.StateChanged -= OnCoordinatorStateChanged;
+            }
             if (Panel != null)
             {
                 try { Panel.Close(); } catch { }
@@ -196,35 +201,55 @@ namespace CBTAssistant.Presentation
             IsDismissCancelled = false;
             CancellationTokenSource cts = new CancellationTokenSource();
             _dismissCts = cts;
+            long generation = Interlocked.Increment(ref _dismissGeneration);
 
             Task.Run(async delegate
             {
                 try
                 {
                     await Task.Delay((int)(duration * 1000.0), cts.Token).ConfigureAwait(false);
-                    if (cts.Token.IsCancellationRequested) return;
+                    if (cts.Token.IsCancellationRequested || Interlocked.Read(ref _dismissGeneration) != generation) return;
 
                     if (Application.Current != null && Application.Current.Dispatcher != null)
                     {
-                        var unusedOp = Application.Current.Dispatcher.BeginInvoke(new Action(Hide));
+                        var unusedOp = Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            if (!IsDismissCancelled && Interlocked.Read(ref _dismissGeneration) == generation)
+                            {
+                                Hide();
+                            }
+                        }));
                     }
                     else
                     {
-                        Hide();
+                        if (!IsDismissCancelled && Interlocked.Read(ref _dismissGeneration) == generation)
+                        {
+                            Hide();
+                        }
                     }
                 }
                 catch (OperationCanceledException)
                 {
+                }
+                finally
+                {
+                    if (ReferenceEquals(_dismissCts, cts))
+                    {
+                        _dismissCts = null;
+                    }
+                    try { cts.Dispose(); } catch { }
                 }
             });
         }
 
         public void CancelAutoDismiss()
         {
-            if (_dismissCts != null)
+            Interlocked.Increment(ref _dismissGeneration);
+            CancellationTokenSource cts = _dismissCts;
+            _dismissCts = null;
+            if (cts != null)
             {
-                try { _dismissCts.Cancel(); } catch { }
-                _dismissCts = null;
+                try { cts.Cancel(); } catch (ObjectDisposedException) { } catch { }
             }
             IsDismissCancelled = true;
         }

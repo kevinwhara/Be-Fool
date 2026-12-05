@@ -36,6 +36,7 @@ namespace CBTAssistant.App
     /// </summary>
     public sealed class AppCoordinator : INotifyPropertyChanged
     {
+        private static readonly object _sharedLock = new object();
         private static AppCoordinator _shared;
         public static AppCoordinator Shared
         {
@@ -43,7 +44,13 @@ namespace CBTAssistant.App
             {
                 if (_shared == null)
                 {
-                    _shared = new AppCoordinator();
+                    lock (_sharedLock)
+                    {
+                        if (_shared == null)
+                        {
+                            _shared = new AppCoordinator();
+                        }
+                    }
                 }
                 return _shared;
             }
@@ -441,6 +448,7 @@ namespace CBTAssistant.App
                     _activeWorkflowCts = null;
                     _activeWorkflowTask = null;
                 }
+                try { cts.Dispose(); } catch { }
             }
         }
 
@@ -452,7 +460,7 @@ namespace CBTAssistant.App
                 CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "Cancelling active workflow task");
                 _activeWorkflowCts = null;
                 _activeWorkflowTask = null;
-                try { cts.Cancel(); } catch { }
+                try { cts.Cancel(); } catch (ObjectDisposedException) { } catch { }
                 UpdateProcessingStatus(ProcessingStatus.Idle);
                 if (FloatingWindowController != null)
                 {
@@ -760,7 +768,8 @@ namespace CBTAssistant.App
 
         public void QuitApplication()
         {
-            CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "Explicit application quit initiated; unregistering shortcuts");
+            CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "Explicit application quit initiated; cancelling active tasks and unregistering shortcuts");
+            CancelActiveWorkflow();
             ShortcutManager.Unregister();
             if (FloatingWindowController != null)
             {

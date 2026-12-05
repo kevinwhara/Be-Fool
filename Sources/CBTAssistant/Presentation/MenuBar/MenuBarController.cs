@@ -74,10 +74,10 @@ namespace CBTAssistant.Presentation
         {
             if (e.Mode == PowerModes.Suspend)
             {
-                CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "System sleep detected; pausing active background processes");
+                CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "System sleep detected; cancelling active background processes");
                 if (_coordinator.ProcessingStatus.IsBusy)
                 {
-                    _coordinator.UpdateProcessingStatus(ProcessingStatus.Idle);
+                    _coordinator.CancelActiveWorkflow();
                 }
             }
             else if (e.Mode == PowerModes.Resume)
@@ -264,8 +264,8 @@ namespace CBTAssistant.Presentation
 
                         using (Font f = new Font("Segoe UI", 10.5f, FontStyle.Bold, GraphicsUnit.Pixel))
                         using (SolidBrush textBrush = new SolidBrush(Color.White))
+                        using (StringFormat sf = new StringFormat())
                         {
-                            StringFormat sf = new StringFormat();
                             sf.Alignment = StringAlignment.Center;
                             sf.LineAlignment = StringAlignment.Center;
                             g.DrawString("BF", f, textBrush, new RectangleF(0, 1, 32, 30), sf);
