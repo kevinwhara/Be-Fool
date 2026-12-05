@@ -20,7 +20,6 @@ namespace CBTAssistant.AI
 
         private const string Endpoint = "https://api.openai.com/v1/chat/completions";
         private readonly HttpClient _httpClient;
-        private readonly JavaScriptSerializer _serializer = new JavaScriptSerializer();
 
         public OpenAIProvider()
             : this("gpt-4o-mini", new HttpClient())
@@ -57,35 +56,38 @@ namespace CBTAssistant.AI
             payload["temperature"] = 0.1;
             payload["response_format"] = new Dictionary<string, object> { { "type", "json_object" } };
 
-            string jsonBody = _serializer.Serialize(payload);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            string jsonBody = serializer.Serialize(payload);
 
             using (HttpRequestMessage httpReq = new HttpRequestMessage(HttpMethod.Post, Endpoint))
             {
                 httpReq.Headers.TryAddWithoutValidation("Authorization", "Bearer " + apiKey.Trim());
                 httpReq.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
 
-                HttpResponseMessage httpResp = await _httpClient.SendAsync(httpReq, cancellationToken).ConfigureAwait(false);
-                string responseBody = await httpResp.Content.ReadAsStringAsync().ConfigureAwait(false);
-
-                int statusCode = (int)httpResp.StatusCode;
-                if (statusCode != 200)
+                using (HttpResponseMessage httpResp = await _httpClient.SendAsync(httpReq, cancellationToken).ConfigureAwait(false))
                 {
-                    throw CBTError.ProviderNetworkError(statusCode, responseBody);
+                    string responseBody = await httpResp.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+                    int statusCode = (int)httpResp.StatusCode;
+                    if (statusCode != 200)
+                    {
+                        throw CBTError.ProviderNetworkError(statusCode, responseBody);
+                    }
+
+                    string rawContent = ExtractChoiceContent(responseBody);
+                    AIStructuredOutputDTO structured = AIJSONHelper.ParseStructuredResponse(rawContent);
+                    sw.Stop();
+
+                    return new AIAnalysisResponse(
+                        AIProviderKind.OpenAI,
+                        effectiveModel,
+                        structured.Answer,
+                        structured.Explanation,
+                        structured.Confidence ?? 0.95f,
+                        rawContent,
+                        sw.Elapsed.TotalSeconds
+                    );
                 }
-
-                string rawContent = ExtractChoiceContent(responseBody);
-                AIStructuredOutputDTO structured = AIJSONHelper.ParseStructuredResponse(rawContent);
-                sw.Stop();
-
-                return new AIAnalysisResponse(
-                    AIProviderKind.OpenAI,
-                    effectiveModel,
-                    structured.Answer,
-                    structured.Explanation,
-                    structured.Confidence ?? 0.95f,
-                    rawContent,
-                    sw.Elapsed.TotalSeconds
-                );
             }
         }
 
@@ -99,14 +101,17 @@ namespace CBTAssistant.AI
             using (HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Get, "https://api.openai.com/v1/models"))
             {
                 req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + apiKey.Trim());
-                HttpResponseMessage resp = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false);
-                return (int)resp.StatusCode == 200;
+                using (HttpResponseMessage resp = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false))
+                {
+                    return (int)resp.StatusCode == 200;
+                }
             }
         }
 
         private string ExtractChoiceContent(string responseJson)
         {
-            Dictionary<string, object> root = _serializer.Deserialize<Dictionary<string, object>>(responseJson);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(responseJson);
             if (root != null && root.ContainsKey("choices"))
             {
                 System.Collections.ArrayList choices = root["choices"] as System.Collections.ArrayList;

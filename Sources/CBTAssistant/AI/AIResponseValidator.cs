@@ -37,8 +37,12 @@ namespace CBTAssistant.AI
                     List<string> validTexts = new List<string>();
                     foreach (ParsedOption opt in question.Options)
                     {
-                        validLabels.Add((opt.Label ?? string.Empty).ToUpperInvariant());
-                        validTexts.Add((opt.Text ?? string.Empty).ToLowerInvariant());
+                        string lbl = (opt.Label ?? string.Empty).Trim().ToUpperInvariant();
+                        if (!string.IsNullOrEmpty(lbl))
+                        {
+                            validLabels.Add(lbl);
+                        }
+                        validTexts.Add((opt.Text ?? string.Empty).Trim().ToLowerInvariant());
                     }
 
                     string upperAnswer = answer.ToUpperInvariant();
@@ -51,6 +55,7 @@ namespace CBTAssistant.AI
                         {
                             if (upperAnswer.StartsWith(lbl + ".") ||
                                 upperAnswer.StartsWith(lbl + ")") ||
+                                upperAnswer.StartsWith(lbl + ":") ||
                                 upperAnswer.StartsWith(lbl + " ") ||
                                 upperAnswer.Contains("[" + lbl + "]") ||
                                 upperAnswer.Contains("(" + lbl + ")"))
@@ -64,7 +69,10 @@ namespace CBTAssistant.AI
                     bool matchesText = false;
                     foreach (string vt in validTexts)
                     {
-                        if (!string.IsNullOrEmpty(vt) && (vt == lowerAnswer || vt.Contains(lowerAnswer) || lowerAnswer.Contains(vt)))
+                        if (string.IsNullOrEmpty(vt)) continue;
+                        if (vt == lowerAnswer ||
+                            (lowerAnswer.Length >= 3 && vt.Contains(lowerAnswer)) ||
+                            (vt.Length >= 3 && lowerAnswer.Contains(vt)))
                         {
                             matchesText = true;
                             break;

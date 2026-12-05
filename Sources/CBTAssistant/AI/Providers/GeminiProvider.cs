@@ -44,7 +44,6 @@ namespace CBTAssistant.AI
         };
 
         private readonly HttpClient _httpClient;
-        private readonly JavaScriptSerializer _serializer = new JavaScriptSerializer();
 
         public GeminiProvider()
             : this("gemini-3.5-flash-lite", new HttpClient())
@@ -106,7 +105,8 @@ namespace CBTAssistant.AI
                 { "responseMimeType", "application/json" }
             };
 
-            string jsonBody = _serializer.Serialize(payload);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            string jsonBody = serializer.Serialize(payload);
             int lastStatusCode = 0;
             string lastErrorBody = string.Empty;
 
@@ -121,7 +121,7 @@ namespace CBTAssistant.AI
                     httpReq.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey.Trim());
                     httpReq.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
 
-                    HttpResponseMessage httpResp;
+                    HttpResponseMessage httpResp = null;
                     string responseBody;
                     using (CancellationTokenSource perAttemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
                     {
@@ -133,6 +133,7 @@ namespace CBTAssistant.AI
                         }
                         catch (OperationCanceledException)
                         {
+                            if (httpResp != null) httpResp.Dispose();
                             if (cancellationToken.IsCancellationRequested)
                             {
                                 throw;
@@ -149,39 +150,42 @@ namespace CBTAssistant.AI
                         }
                     }
 
-                    int statusCode = (int)httpResp.StatusCode;
-                    if (statusCode == 200)
+                    using (httpResp)
                     {
-                        string rawContent = ExtractCandidateText(responseBody);
-                        AIStructuredOutputDTO structured = AIJSONHelper.ParseStructuredResponse(rawContent);
-                        sw.Stop();
+                        int statusCode = (int)httpResp.StatusCode;
+                        if (statusCode == 200)
+                        {
+                            string rawContent = ExtractCandidateText(responseBody);
+                            AIStructuredOutputDTO structured = AIJSONHelper.ParseStructuredResponse(rawContent);
+                            sw.Stop();
 
-                        return new AIAnalysisResponse(
-                            AIProviderKind.Gemini,
-                            currentModel,
-                            structured.Answer,
-                            structured.Explanation,
-                            structured.Confidence ?? 0.95f,
-                            rawContent,
-                            sw.Elapsed.TotalSeconds
-                        );
+                            return new AIAnalysisResponse(
+                                AIProviderKind.Gemini,
+                                currentModel,
+                                structured.Answer,
+                                structured.Explanation,
+                                structured.Confidence ?? 0.95f,
+                                rawContent,
+                                sw.Elapsed.TotalSeconds
+                            );
+                        }
+
+                        lastStatusCode = statusCode;
+                        lastErrorBody = responseBody;
+
+                        // If HTTP 404 (model retired), 429 (model-specific quota), or 500/502/503/504 (high demand/unavailable), try next fallback model
+                        bool isRetryableStatus = statusCode == 404 || statusCode == 429 || statusCode == 500 || statusCode == 502 || statusCode == 503 || statusCode == 504;
+                        if (isRetryableStatus && i + 1 < candidateModels.Count)
+                        {
+                            CBTLogger.Shared.Warning(
+                                CBTLogger.Shared.AI,
+                                string.Format("Gemini model '{0}' returned HTTP {1}; automatically retrying with '{2}'", currentModel, statusCode, candidateModels[i + 1])
+                            );
+                            continue;
+                        }
+
+                        throw CBTError.ProviderNetworkError(statusCode, responseBody);
                     }
-
-                    lastStatusCode = statusCode;
-                    lastErrorBody = responseBody;
-
-                    // If HTTP 404 (model retired), 429 (model-specific quota), or 500/502/503/504 (high demand/unavailable), try next fallback model
-                    bool isRetryableStatus = statusCode == 404 || statusCode == 429 || statusCode == 500 || statusCode == 502 || statusCode == 503 || statusCode == 504;
-                    if (isRetryableStatus && i + 1 < candidateModels.Count)
-                    {
-                        CBTLogger.Shared.Warning(
-                            CBTLogger.Shared.AI,
-                            string.Format("Gemini model '{0}' returned HTTP {1}; automatically retrying with '{2}'", currentModel, statusCode, candidateModels[i + 1])
-                        );
-                        continue;
-                    }
-
-                    throw CBTError.ProviderNetworkError(statusCode, responseBody);
                 }
             }
 
@@ -198,14 +202,17 @@ namespace CBTAssistant.AI
             string url = "https://generativelanguage.googleapis.com/v1beta/models?key=" + Uri.EscapeDataString(apiKey.Trim());
             using (HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Get, url))
             {
-                HttpResponseMessage resp = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false);
-                return (int)resp.StatusCode == 200;
+                using (HttpResponseMessage resp = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false))
+                {
+                    return (int)resp.StatusCode == 200;
+                }
             }
         }
 
         private string ExtractCandidateText(string responseJson)
         {
-            Dictionary<string, object> root = _serializer.Deserialize<Dictionary<string, object>>(responseJson);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(responseJson);
             if (root != null && root.ContainsKey("candidates"))
             {
                 System.Collections.ArrayList candidates = root["candidates"] as System.Collections.ArrayList;

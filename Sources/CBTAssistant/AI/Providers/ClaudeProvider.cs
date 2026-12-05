@@ -20,7 +20,6 @@ namespace CBTAssistant.AI
 
         private const string Endpoint = "https://api.anthropic.com/v1/messages";
         private readonly HttpClient _httpClient;
-        private readonly JavaScriptSerializer _serializer = new JavaScriptSerializer();
 
         public ClaudeProvider()
             : this("claude-3-5-haiku-20241022", new HttpClient())
@@ -56,7 +55,8 @@ namespace CBTAssistant.AI
                 new Dictionary<string, object> { { "role", "user" }, { "content", prompt } }
             };
 
-            string jsonBody = _serializer.Serialize(payload);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            string jsonBody = serializer.Serialize(payload);
 
             using (HttpRequestMessage httpReq = new HttpRequestMessage(HttpMethod.Post, Endpoint))
             {
@@ -64,28 +64,30 @@ namespace CBTAssistant.AI
                 httpReq.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
                 httpReq.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
 
-                HttpResponseMessage httpResp = await _httpClient.SendAsync(httpReq, cancellationToken).ConfigureAwait(false);
-                string responseBody = await httpResp.Content.ReadAsStringAsync().ConfigureAwait(false);
-
-                int statusCode = (int)httpResp.StatusCode;
-                if (statusCode != 200)
+                using (HttpResponseMessage httpResp = await _httpClient.SendAsync(httpReq, cancellationToken).ConfigureAwait(false))
                 {
-                    throw CBTError.ProviderNetworkError(statusCode, responseBody);
+                    string responseBody = await httpResp.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+                    int statusCode = (int)httpResp.StatusCode;
+                    if (statusCode != 200)
+                    {
+                        throw CBTError.ProviderNetworkError(statusCode, responseBody);
+                    }
+
+                    string rawContent = ExtractTextBlock(responseBody);
+                    AIStructuredOutputDTO structured = AIJSONHelper.ParseStructuredResponse(rawContent);
+                    sw.Stop();
+
+                    return new AIAnalysisResponse(
+                        AIProviderKind.Claude,
+                        effectiveModel,
+                        structured.Answer,
+                        structured.Explanation,
+                        structured.Confidence ?? 0.95f,
+                        rawContent,
+                        sw.Elapsed.TotalSeconds
+                    );
                 }
-
-                string rawContent = ExtractTextBlock(responseBody);
-                AIStructuredOutputDTO structured = AIJSONHelper.ParseStructuredResponse(rawContent);
-                sw.Stop();
-
-                return new AIAnalysisResponse(
-                    AIProviderKind.Claude,
-                    effectiveModel,
-                    structured.Answer,
-                    structured.Explanation,
-                    structured.Confidence ?? 0.95f,
-                    rawContent,
-                    sw.Elapsed.TotalSeconds
-                );
             }
         }
 
@@ -104,21 +106,25 @@ namespace CBTAssistant.AI
                 new Dictionary<string, object> { { "role", "user" }, { "content", "Ping" } }
             };
 
-            string jsonBody = _serializer.Serialize(testPayload);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            string jsonBody = serializer.Serialize(testPayload);
 
             using (HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Post, Endpoint))
             {
                 req.Headers.TryAddWithoutValidation("x-api-key", apiKey.Trim());
                 req.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
                 req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
-                HttpResponseMessage resp = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false);
-                return (int)resp.StatusCode == 200;
+                using (HttpResponseMessage resp = await _httpClient.SendAsync(req, cancellationToken).ConfigureAwait(false))
+                {
+                    return (int)resp.StatusCode == 200;
+                }
             }
         }
 
         private string ExtractTextBlock(string responseJson)
         {
-            Dictionary<string, object> root = _serializer.Deserialize<Dictionary<string, object>>(responseJson);
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            Dictionary<string, object> root = serializer.Deserialize<Dictionary<string, object>>(responseJson);
             if (root != null && root.ContainsKey("content"))
             {
                 System.Collections.ArrayList contentBlocks = root["content"] as System.Collections.ArrayList;
