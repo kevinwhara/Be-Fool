@@ -25,16 +25,21 @@ namespace CBTAssistant.App
         {
             try
             {
-                SetProcessDPIAware();
+                if (!SetProcessDpiAwarenessContext(new IntPtr(-4)))
+                {
+                    SetProcessDPIAware();
+                }
             }
             catch
             {
+                try { SetProcessDPIAware(); } catch { }
             }
 
-            // Optimize .NET HTTP stack for low-latency AI provider calls
+            // Optimize .NET HTTP stack for low-latency AI provider calls (TLS 1.2 + TLS 1.3 when available)
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288; } catch { }
                 ServicePointManager.DefaultConnectionLimit = 16;
                 ServicePointManager.Expect100Continue = false;
                 ServicePointManager.UseNagleAlgorithm = false;
@@ -65,9 +70,12 @@ namespace CBTAssistant.App
                 System.Diagnostics.Process[] existing = System.Diagnostics.Process.GetProcessesByName("BeFool");
                 foreach (System.Diagnostics.Process proc in existing)
                 {
-                    if (proc.Id != currentPid)
+                    using (proc)
                     {
-                        try { proc.Kill(); } catch { }
+                        if (proc.Id != currentPid)
+                        {
+                            try { proc.Kill(); } catch { }
+                        }
                     }
                 }
             }
@@ -148,5 +156,8 @@ namespace CBTAssistant.App
 
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
     }
 }
