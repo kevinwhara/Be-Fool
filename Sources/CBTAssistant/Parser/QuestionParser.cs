@@ -21,7 +21,7 @@ namespace CBTAssistant.Parser
         public static readonly QuestionParser Shared = new QuestionParser();
 
         // Standard prefixes: "A. Text", "B) Text", "C: Text", "D- Text"
-        private static readonly Regex PatternLetterDelimiter = new Regex(@"^(?:[Oo0○◯●•]\s*)?([A-Ea-e])[\.\)\:\-]\s*(.+)$", RegexOptions.Compiled);
+        private static readonly Regex PatternLetterDelimiter = new Regex(@"^(?:[Oo0○◯●•]\s*)?([A-Ea-e])[\.\)\:\-,]\s*(.+)$", RegexOptions.Compiled);
         // Bracketed prefixes: "(A) Text", "[B] Text"
         private static readonly Regex PatternBracketDelimiter = new Regex(@"^[\(\[]([A-Ea-e])[\)\]]\s*(.+)$", RegexOptions.Compiled);
         // Numeric prefixes: "1. Text", "2) Text"
@@ -29,7 +29,7 @@ namespace CBTAssistant.Parser
         // Columnar OCR: "A   Text"
         private static readonly Regex PatternColumnarLetter = new Regex(@"^([A-Ea-e])\s{2,}(.+)$", RegexOptions.Compiled);
         // Web CBT radio button prefixes: "O A Text", "C) A Text", "() B Text", "0 C Text", "○ D Text", "◯ E Text", "® B Text", "© C Text", "@ A Text"
-        private static readonly Regex PatternRadioButtonLetter = new Regex(@"^(?:[Oo0○◯●•®©@\(\)\[\]]|[CcQqGg][\)\]])+\s*([A-Ea-e])[\.\)\:\-\s]\s*(.+)$", RegexOptions.Compiled);
+        private static readonly Regex PatternRadioButtonLetter = new Regex(@"^(?:[Oo0○◯●•®©@\(\)\[\]]|[CcQqGg][\)\]])+\s*([A-Ea-e])[\.\)\:\-,\s]\s*(.+)$", RegexOptions.Compiled);
         // Bare uppercase option letter on its own line or followed by option text: "A Shalat Idul Adha"
         private static readonly Regex PatternBareUppercaseOption = new Regex(@"^([A-E])\s+(\S.*)$", RegexOptions.Compiled);
         // Standalone option label on its own OCR line: "A", "A.", "(A)", "O A", "○ B."
@@ -229,7 +229,8 @@ namespace CBTAssistant.Parser
         {
             string lower = (line ?? string.Empty).Trim().ToLowerInvariant();
             if (lower == "sebelumnya" || lower == "< sebelumnya" || lower == "selanjutnya" || lower == "selanjutnya >" ||
-                lower == "sebelumnya selanjutnya" || lower == "tandai soal" || lower.StartsWith("sebelumnya ") ||
+                lower == "sebelumnya selanjutnya" || lower == "tandai soal" ||
+                (lower.StartsWith("sebelumnya ") && (lower.Contains("selanjutnya") || lower.Contains("|") || lower.Length <= 24)) ||
                 lower.Contains("tandai soal") || lower == "keterangan" || lower == "hentikan ujian" ||
                 lower.EndsWith(" selanjutnya") || lower.EndsWith(" selanjutnya >"))
             {
@@ -438,7 +439,8 @@ namespace CBTAssistant.Parser
                 }
 
                 // Case 2: Last option is 'D' (4th option) and has 2 distinct lines where the 2nd line is actually option 'E'
-                if (i == rawOptions.Count - 1 && opt.Label == "D" && segments.Length == 2)
+                if (i == rawOptions.Count - 1 && opt.Label == "D" && segments.Length == 2 &&
+                    LooksLikeStandaloneOptionSplit(segments[0], segments[1]))
                 {
                     result.Add(new ParsedOption("D", segments[0].Trim(), opt.Confidence));
                     result.Add(new ParsedOption("E", segments[1].Trim(), opt.Confidence));
@@ -451,12 +453,39 @@ namespace CBTAssistant.Parser
             return result;
         }
 
+        private static bool LooksLikeStandaloneOptionSplit(string firstLine, string secondLine)
+        {
+            string f = (firstLine ?? string.Empty).Trim();
+            string s = (secondLine ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(f) || string.IsNullOrEmpty(s)) return false;
+
+            // If the first line ends with a continuation punctuation or Indonesian conjunction/preposition,
+            // the second line is a wrapped continuation of option D rather than a separate option E.
+            if (f.EndsWith(",") || f.EndsWith(";") || f.EndsWith("-")) return false;
+            string lowerF = f.ToLowerInvariant();
+            string[] continuationEndings = new[] { " dan", " atau", " yang", " di", " ke", " dari", " untuk", " dengan", " pada", " dalam", " serta", " oleh" };
+            foreach (string suffix in continuationEndings)
+            {
+                if (lowerF.EndsWith(suffix)) return false;
+            }
+
+            // If the first line has 4+ words and wrapped mid-sentence onto a lowercase second line, keep it as wrapped option D.
+            int wordCount = f.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Length;
+            if (wordCount >= 4 && !f.EndsWith(".") && !f.EndsWith("?") && !f.EndsWith("!") && char.IsLower(s[0]))
+            {
+                return false;
+            }
+
+            // Otherwise, short option D followed by another line is likely missing option E.
+            return true;
+        }
+
         private static string CleanLeadingHeaderNoise(string stem)
         {
             if (string.IsNullOrEmpty(stem)) return string.Empty;
             // If OCR captured browser address bar + "Soal X dari Y" or "Soal Nomor X", strip everything before it
-            Match soalMatch = Regex.Match(stem, @"Soal\s+(?:Nomor\s+)?\d+(?:\s+dari\s+\d+)?\s+(.*)$", RegexOptions.IgnoreCase);
-            if (soalMatch.Success && soalMatch.Groups[1].Value.Length >= 5)
+            Match soalMatch = Regex.Match(stem, @"Soal\s+(?:Nomor\s+)?\d+(?:\s+dari\s+\d+)?[:\.\-\s]*(.*)$", RegexOptions.IgnoreCase);
+            if (soalMatch.Success && soalMatch.Groups[1].Value.Trim().Length >= 5)
             {
                 return soalMatch.Groups[1].Value.Trim();
             }
