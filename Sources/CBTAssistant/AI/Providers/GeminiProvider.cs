@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -43,17 +44,21 @@ namespace CBTAssistant.AI
             "gemini-flash-latest"
         };
 
+        private static readonly HttpClient SharedHttpClient = new HttpClient(new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        });
         private readonly HttpClient _httpClient;
 
         public GeminiProvider()
-            : this("gemini-3.5-flash-lite", new HttpClient())
+            : this("gemini-3.5-flash-lite", SharedHttpClient)
         {
         }
 
         public GeminiProvider(string defaultModel, HttpClient httpClient)
         {
             DefaultModel = string.IsNullOrWhiteSpace(defaultModel) ? "gemini-3.5-flash-lite" : defaultModel;
-            _httpClient = httpClient ?? new HttpClient();
+            _httpClient = httpClient ?? SharedHttpClient;
         }
 
         public async Task<AIAnalysisResponse> AnalyzeAsync(
@@ -102,6 +107,7 @@ namespace CBTAssistant.AI
             };
             payload["generationConfig"] = new Dictionary<string, object>
             {
+                { "temperature", 0.1 },
                 { "responseMimeType", "application/json" }
             };
 

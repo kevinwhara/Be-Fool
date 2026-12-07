@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -19,17 +20,21 @@ namespace CBTAssistant.AI
         public string DefaultModel { get; private set; }
 
         private const string Endpoint = "https://api.openai.com/v1/chat/completions";
+        private static readonly HttpClient SharedHttpClient = new HttpClient(new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        });
         private readonly HttpClient _httpClient;
 
         public OpenAIProvider()
-            : this("gpt-4o-mini", new HttpClient())
+            : this("gpt-4o-mini", SharedHttpClient)
         {
         }
 
         public OpenAIProvider(string defaultModel, HttpClient httpClient)
         {
             DefaultModel = string.IsNullOrWhiteSpace(defaultModel) ? "gpt-4o-mini" : defaultModel;
-            _httpClient = httpClient ?? new HttpClient();
+            _httpClient = httpClient ?? SharedHttpClient;
         }
 
         public async Task<AIAnalysisResponse> AnalyzeAsync(

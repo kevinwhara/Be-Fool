@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -19,17 +20,21 @@ namespace CBTAssistant.AI
         public string DefaultModel { get; private set; }
 
         private const string Endpoint = "https://api.anthropic.com/v1/messages";
+        private static readonly HttpClient SharedHttpClient = new HttpClient(new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        });
         private readonly HttpClient _httpClient;
 
         public ClaudeProvider()
-            : this("claude-3-5-haiku-20241022", new HttpClient())
+            : this("claude-3-5-haiku-20241022", SharedHttpClient)
         {
         }
 
         public ClaudeProvider(string defaultModel, HttpClient httpClient)
         {
             DefaultModel = string.IsNullOrWhiteSpace(defaultModel) ? "claude-3-5-haiku-20241022" : defaultModel;
-            _httpClient = httpClient ?? new HttpClient();
+            _httpClient = httpClient ?? SharedHttpClient;
         }
 
         public async Task<AIAnalysisResponse> AnalyzeAsync(
@@ -49,6 +54,7 @@ namespace CBTAssistant.AI
             Dictionary<string, object> payload = new Dictionary<string, object>();
             payload["model"] = effectiveModel;
             payload["max_tokens"] = 1024;
+            payload["temperature"] = 0.1;
             payload["system"] = request.SystemInstruction;
             payload["messages"] = new object[]
             {
