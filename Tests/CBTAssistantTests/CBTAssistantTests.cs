@@ -230,6 +230,8 @@ namespace CBTAssistantTests
             // Regression Tests for Bug Fixes
             Run("46. Verify QuestionParser does not truncate Indonesian stems starting with 'Jawab ' or ending with 'berikutnya'", TestParserIndonesianStemNotTruncated);
             Run("47. Verify AIResponseValidator rejects single-letter hallucination matching option substring", TestResponseValidatorSingleLetterSubstringRejection);
+            Run("48. Verify VisionOCRService.SortTextLines preserves layout filtering when heading height exceeds 0.03f", TestSortTextLinesWithLargeHeadingHeight);
+            Run("49. Verify QuestionParser preserves wrapped 2-line option D and 'Sebelumnya,' stems", TestParserWrappedOptionDAndSebelumnyaStem);
 
             Console.WriteLine("============================================================");
             Console.WriteLine(string.Format("Test Summary: {0} Passed, {1} Failed (Total: {2})", _passed, _failed, _passed + _failed));
@@ -1448,6 +1450,41 @@ namespace CBTAssistantTests
                 threw = true;
             }
             Expect(threw, "Expected CBTError when single-letter hallucinated option 'E' is not in A..D");
+        }
+
+        // 48
+        private static void TestSortTextLinesWithLargeHeadingHeight()
+        {
+            List<RecognizedTextLine> lines = new List<RecognizedTextLine>
+            {
+                new RecognizedTextLine("Soal Nomor 1", 0.96f, new RectangleF(0.20f, 0.85f, 0.18f, 0.045f)),
+                new RecognizedTextLine("1 2 3 4 5", 0.96f, new RectangleF(0.75f, 0.80f, 0.15f, 0.020f)),
+                new RecognizedTextLine("Apa ibu kota Indonesia?", 0.96f, new RectangleF(0.20f, 0.75f, 0.30f, 0.020f)),
+                new RecognizedTextLine("O", 0.96f, new RectangleF(0.20f, 0.65f, 0.015f, 0.020f)),
+                new RecognizedTextLine("A.", 0.96f, new RectangleF(0.22f, 0.65f, 0.02f, 0.020f)),
+                new RecognizedTextLine("Jakarta", 0.96f, new RectangleF(0.25f, 0.65f, 0.08f, 0.020f)),
+                new RecognizedTextLine("B. Bandung", 0.96f, new RectangleF(0.20f, 0.60f, 0.12f, 0.020f))
+            };
+
+            List<RecognizedTextLine> sorted = VisionOCRService.SortTextLines(lines);
+            string joined = string.Join("\n", sorted.ConvertAll(delegate(RecognizedTextLine l) { return l.Text; }).ToArray());
+            Expect(!joined.Contains("1 2 3 4 5"), "Sidebar navigation numbers should be filtered even when heading height > 0.03f");
+            Expect(joined.Contains("O A. Jakarta"), "Radio button fragments should still merge on the same row");
+        }
+
+        // 49
+        private static void TestParserWrappedOptionDAndSebelumnyaStem()
+        {
+            string raw = "Sebelumnya, diketahui bahwa suhu ruangan naik.\nApa dampaknya?\nA. Tekanan turun\nB. Volume tetap\nC. Massa jenis naik\nD. Energi kinetik rata-rata molekul\nmeningkat secara signifikan";
+            ParsedQuestion parsed = QuestionParser.Shared.Parse(raw);
+            Expect(parsed.Stem.Contains("Sebelumnya, diketahui"), "Stem starting with 'Sebelumnya,' should not be truncated");
+            Expect(parsed.Options.Count == 4, "Expected 4 options (wrapped D should not split into E), got " + parsed.Options.Count);
+            Expect(parsed.Options[3].Label == "D" && parsed.Options[3].Text.Contains("meningkat secara signifikan"), "Option D should include wrapped continuation line");
+
+            string raw5 = "Apa fungsi utama jantung?\nA. mencerna makanan\nB. menyaring darah\nC. memompa darah\nD. menghasilkan empedu\nmenyerap oksigen";
+            ParsedQuestion parsed5 = QuestionParser.Shared.Parse(raw5);
+            Expect(parsed5.Options.Count == 5, "Expected 5 options (A..E) when short D is followed by missing-badge E, got " + parsed5.Options.Count);
+            Expect(parsed5.Options[4].Label == "E" && parsed5.Options[4].Text == "menyerap oksigen", "Option E should be reconstructed");
         }
     }
 }
