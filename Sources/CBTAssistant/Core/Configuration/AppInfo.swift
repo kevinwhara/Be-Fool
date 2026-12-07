@@ -4,7 +4,7 @@ import Foundation
 public struct CBTAppInfo: Sendable {
     public static let appName = "Be Fool"
     public static let bundleIdentifier = "com.befool.app"
-    public static let version = "1.0.4"
-    public static let buildNumber = "5"
+    public static let version = "1.0.5"
+    public static let buildNumber = "6"
     public static let githubRepo = "kevinwhara/Be-Fool"
 }

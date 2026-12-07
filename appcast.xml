@@ -3,6 +3,21 @@
     <channel>
         <title>Be Fool</title>
         <item>
+            <title>1.0.5</title>
+            <pubDate>Mon, 07 Dec 2026 12:58:03 +0700</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>1.0.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.5/BeFool-1.0.5.zip" length="3171954" type="application/octet-stream" sparkle:edSignature="57E1a3Uwt+XQ2qi2VhxHVUYYka+IRpws/1PEcIlgFg7aCQzQJrNvnu0tqlcrWXslXYEbgMf2L4GnUtuwD1vYBw=="/>
+            <sparkle:deltas>
+                <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.5/Be%20Fool6-5.delta" sparkle:deltaFrom="5" length="2350" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Gn7AaxWw0pCgSkBmcD7ayg+1mDS/cfGXDpUQxUplvzJ6RrFn6iZ0lEJcAy9N7/tPPIALnTJLA27rxlHVReNrAw=="/>
+                <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.5/Be%20Fool6-4.delta" sparkle:deltaFrom="4" length="2350" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Yylsc4pT+oj3pulW/vobJFGo6n+oRTwfg2/Dhh03pputSF6Ko/Ft2tAEk4VWVIMJ5UQHtKs8eUs/rDGWBERVAw=="/>
+                <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.5/Be%20Fool6-3.delta" sparkle:deltaFrom="3" length="289014" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="fjTwOIIET4uyy7RG9VsfbKGScyT85hoO2fNMcOgurwM7LpG3mfBAs5mkXEJACJ/l6WHZQdH5msJX99bVjS0MCg=="/>
+                <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.5/Be%20Fool6-2.delta" sparkle:deltaFrom="2" length="618826" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="m0y+1SVghGlNOAI2LHX9uHn3QraroLslTNjM7pX3oqyefW1b/HGwBsdLOENF1SVtQP9qfTUNW8Fz/vlL38rKDA=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
             <title>1.0.4</title>
             <pubDate>Mon, 07 Dec 2026 11:05:00 +0700</pubDate>
             <sparkle:version>5</sparkle:version>
@@ -27,18 +42,6 @@
             <sparkle:deltas>
                 <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.3/Be%20Fool4-3.delta" sparkle:deltaFrom="3" length="2330" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="bgomtoY3YfJ8PhDPInnUrGP1MZdWQKK/IhE/6n04jBbmce8t6PE5qiz/TP0oLnqJaSm6FxBOLTWLLZQFZg+VDg=="/>
                 <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.3/Be%20Fool4-2.delta" sparkle:deltaFrom="2" length="565438" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="2jH6Iw9y4y8197unY1AsyD2SXByCVyF/0sM5v5yQ4sjseY8l3HiJBM5bbc8i/pfngYdU0xHN2Wcw+PWzktFPBA=="/>
-            </sparkle:deltas>
-        </item>
-        <item>
-            <title>1.0.2</title>
-            <pubDate>Sat, 28 Nov 2026 13:17:46 +0700</pubDate>
-            <sparkle:version>3</sparkle:version>
-            <sparkle:shortVersionString>1.0.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.2/BeFool-1.0.2.zip" length="3122975" type="application/octet-stream" sparkle:edSignature="s/hvPBKTbgp2GA/UrwnjibjYRtcJqKpMEarBvZIV0d9lHbqNnOU//xwu7Nezla5oM8sqFfHh74ErBcHCrv3lDA=="/>
-            <sparkle:deltas>
-                <enclosure url="https://github.com/kevinwhara/Be-Fool/releases/download/v1.0.2/Be%20Fool3-2.delta" sparkle:deltaFrom="2" length="2086" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Y9q31fTyLydsU1R90446z0vijbTnn4g+M5xF/+9mRsMKgJXzlTQyLuVP/B4jaR+SwuBDvg3/5yPsxolIKPQWCA=="/>
             </sparkle:deltas>
         </item>
     </channel>
