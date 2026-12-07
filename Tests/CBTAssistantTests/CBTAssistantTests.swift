@@ -162,8 +162,8 @@ struct CBTAssistantFoundationTests {
     func appInfo() {
         #expect(CBTAppInfo.appName == "Be Fool")
         #expect(CBTAppInfo.bundleIdentifier == "com.befool.app")
-        #expect(CBTAppInfo.version == "1.0.3")
-        #expect(CBTAppInfo.buildNumber == "4")
+        #expect(CBTAppInfo.version == "1.0.4")
+        #expect(CBTAppInfo.buildNumber == "5")
     }
 
     @Test("Verify OS deployment version")
