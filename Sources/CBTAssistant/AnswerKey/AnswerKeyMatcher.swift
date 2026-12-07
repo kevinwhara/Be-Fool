@@ -1,9 +1,17 @@
 import Foundation
 
-/// Pure-Swift offline fuzzy matcher that compares OCR-parsed questions against stored AnswerKeyItems.
+/// Pure-Swift offline fuzzy matcher that filters noisy full-screen OCR text and compares
+/// candidate question windows against stored AnswerKeyItems.
 public struct AnswerKeyMatcher: Sendable {
     public let minimumStemThreshold: Float
     public let minimumOptionThreshold: Float
+
+    private static let uiNoiseExactTokens: Set<String> = [
+        "next", "prev", "previous", "back", "submit", "finish", "done", "cancel",
+        "sebelumnya", "selanjutnya", "berikutnya", "ragu-ragu", "ragu", "selesai",
+        "kirim", "simpan", "keluar", "batal", "soal", "nomor", "waktu", "sisa waktu",
+        "file", "edit", "view", "history", "bookmarks", "window", "help", "profiles"
+    ]
 
     public init(
         minimumStemThreshold: Float = 0.65,
@@ -32,12 +40,10 @@ public struct AnswerKeyMatcher: Sendable {
             return " "
         }
 
-        let collapsed = String(cleanedScalars)
+        return String(cleanedScalars)
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
-
-        return collapsed
     }
 
     /// Extracts a leading question number from OCR text if present (e.g. "12. Siapakah..." -> 12).
@@ -54,19 +60,21 @@ public struct AnswerKeyMatcher: Sendable {
         return Int(text[numRange])
     }
 
-    /// Matches a ParsedQuestion against active answer key items without calling any AI.
+    /// Matches a ParsedQuestion (and optional raw OCRResult with bounding boxes) against active answer key items without calling AI.
     public func match(
         question: ParsedQuestion,
+        ocrResult: OCRResult? = nil,
         against candidates: [(setName: String, item: AnswerKeyItem)]
     ) -> AnswerKeyMatchResult? {
         let start = Date()
         let readyCandidates = candidates.filter { $0.item.hasAnswer }
         guard !readyCandidates.isEmpty else { return nil }
 
-        let normalizedOCRStem = Self.normalize(question.stem.isEmpty ? question.rawText : question.stem)
+        let filteredLines = Self.extractFilteredLines(question: question, ocrResult: ocrResult)
+        let candidateWindows = Self.buildCandidateWindows(from: filteredLines, fallbackStem: question.stem.isEmpty ? question.rawText : question.stem)
 
-        // 1. Primary strategy: fuzzy match question stem text
-        if !normalizedOCRStem.isEmpty {
+        // 1. Primary strategy: sliding-window fuzzy match against filtered OCR lines
+        if !candidateWindows.isEmpty {
             var bestMatch: (setName: String, item: AnswerKeyItem, score: Float)?
 
             for candidate in readyCandidates {
@@ -75,10 +83,27 @@ public struct AnswerKeyMatcher: Sendable {
                     : candidate.item.normalizedStem
                 guard !targetStem.isEmpty else { continue }
 
-                let score = Self.similarity(normalizedOCRStem, targetStem)
-                if score >= minimumStemThreshold {
-                    if bestMatch == nil || score > bestMatch!.score {
-                        bestMatch = (candidate.setName, candidate.item, score)
+                var bestWindowScore: Float = 0.0
+                for window in candidateWindows {
+                    let score = Self.windowSimilarity(windowText: window, targetText: targetStem)
+                    if score > bestWindowScore {
+                        bestWindowScore = score
+                    }
+                }
+
+                // Option-assisted boost when the expected answer text also appears in parsed OCR options
+                if bestWindowScore >= (minimumStemThreshold - 0.10),
+                   !candidate.item.correctAnswerText.isEmpty,
+                   !question.options.isEmpty {
+                    let resolved = resolveOption(for: candidate.item, in: question)
+                    if resolved.label != nil {
+                        bestWindowScore = min(1.0, bestWindowScore + 0.08)
+                    }
+                }
+
+                if bestWindowScore >= minimumStemThreshold {
+                    if bestMatch == nil || bestWindowScore > bestMatch!.score {
+                        bestMatch = (candidate.setName, candidate.item, bestWindowScore)
                     }
                 }
             }
@@ -98,24 +123,115 @@ public struct AnswerKeyMatcher: Sendable {
         }
 
         // 2. Secondary strategy: match by leading question number if user stored numbered keys
-        if let qNum = Self.extractLeadingQuestionNumber(from: question.stem)
-            ?? Self.extractLeadingQuestionNumber(from: question.rawText) {
-            if let numCandidate = readyCandidates.first(where: { $0.item.questionNumber == qNum }) {
-                let resolved = resolveOption(for: numCandidate.item, in: question)
-                return AnswerKeyMatchResult(
-                    item: numCandidate.item,
-                    setName: numCandidate.setName,
-                    confidence: 0.85,
-                    matchedOptionLabel: resolved.label,
-                    matchedOptionText: resolved.text,
-                    matchMethod: .questionNumber,
-                    durationSeconds: Date().timeIntervalSince(start)
-                )
-            }
+        let detectedNumber = Self.extractLeadingQuestionNumber(from: question.stem)
+            ?? Self.extractLeadingQuestionNumber(from: question.rawText)
+            ?? filteredLines.compactMap { Self.extractLeadingQuestionNumber(from: $0) }.first
+
+        if let qNum = detectedNumber,
+           let numCandidate = readyCandidates.first(where: { $0.item.questionNumber == qNum }) {
+            let resolved = resolveOption(for: numCandidate.item, in: question)
+            return AnswerKeyMatchResult(
+                item: numCandidate.item,
+                setName: numCandidate.setName,
+                confidence: 0.85,
+                matchedOptionLabel: resolved.label,
+                matchedOptionText: resolved.text,
+                matchMethod: .questionNumber,
+                durationSeconds: Date().timeIntervalSince(start)
+            )
         }
 
         return nil
     }
+
+    // MARK: - OCR Noise Filtering & Sliding Windows
+
+    /// Filters out macOS menu bar/dock regions and non-question UI lines (URLs, timers, nav buttons, sidebar numbers).
+    public static func extractFilteredLines(question: ParsedQuestion, ocrResult: OCRResult?) -> [String] {
+        let rawLines: [String]
+        if let ocr = ocrResult, !ocr.lines.isEmpty {
+            rawLines = ocr.lines.compactMap { line -> String? in
+                // Vision normalized coordinates: origin (0,0) is bottom-left.
+                // Exclude top menu bar / browser tab strip (> 0.90) and bottom Dock (< 0.06) when boundingBox is present.
+                if line.boundingBox.height > 0 {
+                    if line.boundingBox.minY > 0.90 || line.boundingBox.maxY < 0.06 {
+                        return nil
+                    }
+                }
+                return line.text
+            }
+        } else {
+            let source = question.stem.isEmpty ? question.rawText : question.stem
+            rawLines = source.components(separatedBy: .newlines)
+        }
+
+        return rawLines
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !isUINoiseLine($0) }
+    }
+
+    /// Detects common browser/OS/CBT chrome lines that are not part of a question stem.
+    public static func isUINoiseLine(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+
+        let lower = trimmed.lowercased()
+
+        // URLs / domains
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("www.") {
+            return true
+        }
+
+        // Exact UI button / menu / label matches
+        if uiNoiseExactTokens.contains(lower) {
+            return true
+        }
+
+        // Standalone 1-2 digit numbers (exam navigation grid like "1", "12", "40")
+        if trimmed.range(of: #"^\d{1,2}$"#, options: .regularExpression) != nil {
+            return true
+        }
+
+        // Clock / countdown timer strings like "10:29" or "00:45:12" or "Sisa Waktu 45:12"
+        if lower.range(of: #"^(?:sisa\s+waktu\s*:?\s*)?\d{1,2}:\d{2}(?::\d{2})?$"#, options: .regularExpression) != nil {
+            return true
+        }
+
+        // Pure single-character noise
+        if trimmed.count <= 1 {
+            return true
+        }
+
+        return false
+    }
+
+    /// Builds normalized sliding windows of 1..5 consecutive lines so a clean question isn't diluted by surrounding UI text.
+    private static func buildCandidateWindows(from lines: [String], fallbackStem: String) -> [String] {
+        var windows: [String] = []
+        var seen = Set<String>()
+
+        func appendWindow(_ raw: String) {
+            let norm = normalize(raw)
+            guard !norm.isEmpty, seen.insert(norm).inserted else { return }
+            windows.append(norm)
+        }
+
+        if !lines.isEmpty {
+            let maxWindow = min(5, lines.count)
+            for size in 1...maxWindow {
+                for start in 0...(lines.count - size) {
+                    let slice = lines[start..<(start + size)].joined(separator: " ")
+                    appendWindow(slice)
+                }
+            }
+            appendWindow(lines.joined(separator: " "))
+        }
+
+        appendWindow(fallbackStem)
+        return windows
+    }
+
+    // MARK: - Option Resolution
 
     /// Resolves the matching option label (A/B/C/D) in the current OCR options.
     /// Matching by `correctAnswerText` makes it resilient even when the CBT shuffles answer choices.
@@ -154,19 +270,62 @@ public struct AnswerKeyMatcher: Sendable {
         return (nil, item.correctAnswerText.isEmpty ? nil : item.correctAnswerText)
     }
 
+    // MARK: - Similarity Metrics
+
+    /// Scores how well `targetText` (stored answer-key stem) matches inside `windowText` (filtered OCR window).
+    /// Tolerates OCR typos via fuzzy token matching and avoids punishing extra UI words in the window.
+    public static func windowSimilarity(windowText: String, targetText: String) -> Float {
+        if windowText == targetText { return 1.0 }
+        if windowText.isEmpty || targetText.isEmpty { return 0.0 }
+
+        let targetTokens = targetText.split(separator: " ").map(String.init)
+        let windowTokens = windowText.split(separator: " ").map(String.init)
+        guard !targetTokens.isEmpty, !windowTokens.isEmpty else { return 0.0 }
+
+        var matchedTargetCount: Float = 0.0
+        for targetTok in targetTokens {
+            if windowTokens.contains(targetTok) {
+                matchedTargetCount += 1.0
+                continue
+            }
+            // Fuzzy token check for OCR typos (e.g. "prokiamator" vs "proklamator") on words >= 4 chars
+            if targetTok.count >= 4 {
+                var bestTokSim: Float = 0.0
+                for winTok in windowTokens where winTok.count >= 3 {
+                    let maxLen = max(targetTok.count, winTok.count)
+                    let dist = levenshteinDistance(targetTok, winTok)
+                    let sim = 1.0 - (Float(dist) / Float(maxLen))
+                    if sim > bestTokSim {
+                        bestTokSim = sim
+                    }
+                }
+                if bestTokSim >= 0.78 {
+                    matchedTargetCount += bestTokSim
+                }
+            }
+        }
+
+        let recall = matchedTargetCount / Float(targetTokens.count)
+        let precision = min(1.0, matchedTargetCount / Float(windowTokens.count))
+
+        // Require meaningful recall; blend recall heavily with precision so short unrelated keys don't match giant windows
+        let asymmetricScore = (recall * 0.78) + (precision * 0.22)
+        let directSim = similarity(windowText, targetText)
+
+        return max(asymmetricScore, directSim)
+    }
+
     /// Combined similarity metric (0.0 ... 1.0) using Token Jaccard, substring containment, and Levenshtein distance.
     public static func similarity(_ a: String, _ b: String) -> Float {
         if a == b { return 1.0 }
         if a.isEmpty || b.isEmpty { return 0.0 }
 
-        // Token Jaccard similarity (handles word reordering / minor missing words)
         let tokensA = Set(a.split(separator: " ").map(String.init))
         let tokensB = Set(b.split(separator: " ").map(String.init))
         let intersectionCount = tokensA.intersection(tokensB).count
         let unionCount = tokensA.union(tokensB).count
         let jaccard = unionCount > 0 ? Float(intersectionCount) / Float(unionCount) : 0.0
 
-        // Substring containment boost when OCR captures extra UI text around a shorter stored stem (or vice versa)
         let shorterLen = min(a.count, b.count)
         let longerLen = max(a.count, b.count)
         var containmentBoost: Float = 0.0
@@ -174,16 +333,14 @@ public struct AnswerKeyMatcher: Sendable {
             containmentBoost = max(0.80, Float(shorterLen) / Float(longerLen))
         }
 
-        // Normalized Levenshtein similarity (handles OCR character typos like 0/O, l/1)
         let levDistance = levenshteinDistance(a, b)
         let levSim = 1.0 - (Float(levDistance) / Float(longerLen))
 
-        // Weighted blend with containment floor
         let blended = (jaccard * 0.55) + (levSim * 0.45)
         return max(blended, containmentBoost)
     }
 
-    /// Space-optimized Levenshtein edit distance on UTF-16 code units / Characters.
+    /// Space-optimized Levenshtein edit distance on Characters.
     private static func levenshteinDistance(_ s1: String, _ s2: String) -> Int {
         let a = Array(s1)
         let b = Array(s2)

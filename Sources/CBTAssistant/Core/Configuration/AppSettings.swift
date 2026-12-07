@@ -11,6 +11,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var retentionDays: Int
     public var shortcutConfiguration: ShortcutConfiguration
     public var answerKeyShortcutConfiguration: ShortcutConfiguration
+    public var captureMode: CaptureMode
+    public var captureRegion: CaptureRegion?
 
     public static let `default` = AppSettings(
         activeProvider: .mock,
@@ -26,7 +28,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         isAccessibilityEnabled: false,
         retentionDays: 30,
         shortcutConfiguration: .default,
-        answerKeyShortcutConfiguration: .defaultAnswerKey
+        answerKeyShortcutConfiguration: .defaultAnswerKey,
+        captureMode: .fullDisplay,
+        captureRegion: nil
     )
 
     public init(
@@ -38,7 +42,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         isAccessibilityEnabled: Bool = false,
         retentionDays: Int = 30,
         shortcutConfiguration: ShortcutConfiguration = .default,
-        answerKeyShortcutConfiguration: ShortcutConfiguration = .defaultAnswerKey
+        answerKeyShortcutConfiguration: ShortcutConfiguration = .defaultAnswerKey,
+        captureMode: CaptureMode = .fullDisplay,
+        captureRegion: CaptureRegion? = nil
     ) {
         self.activeProvider = activeProvider
         self.providerModels = providerModels.isEmpty ? AppSettings.default.providerModels : providerModels
@@ -49,6 +55,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.retentionDays = retentionDays
         self.shortcutConfiguration = shortcutConfiguration
         self.answerKeyShortcutConfiguration = answerKeyShortcutConfiguration
+        self.captureMode = captureMode
+        self.captureRegion = captureRegion
     }
 
     public init(from decoder: Decoder) throws {
@@ -63,6 +71,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.retentionDays = try container.decodeIfPresent(Int.self, forKey: .retentionDays) ?? def.retentionDays
         self.shortcutConfiguration = try container.decodeIfPresent(ShortcutConfiguration.self, forKey: .shortcutConfiguration) ?? def.shortcutConfiguration
         self.answerKeyShortcutConfiguration = try container.decodeIfPresent(ShortcutConfiguration.self, forKey: .answerKeyShortcutConfiguration) ?? def.answerKeyShortcutConfiguration
+        self.captureMode = try container.decodeIfPresent(CaptureMode.self, forKey: .captureMode) ?? def.captureMode
+        self.captureRegion = try container.decodeIfPresent(CaptureRegion.self, forKey: .captureRegion)
     }
 
     /// Returns configured model name for a given provider, or default if unset.

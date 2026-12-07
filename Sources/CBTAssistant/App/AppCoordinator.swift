@@ -11,6 +11,8 @@ public final class AppCoordinator: ObservableObject {
     @Published public var shortcutConfiguration: ShortcutConfiguration = .default
     @Published public var answerKeyShortcutStatus: ShortcutStatus = .disabled
     @Published public var answerKeyShortcutConfiguration: ShortcutConfiguration = .defaultAnswerKey
+    @Published public var captureMode: CaptureMode = .fullDisplay
+    @Published public var captureRegion: CaptureRegion?
     @Published public var capturePermissionStatus: CapturePermissionStatus = .notDetermined
     @Published public var isAccessibilityEnabled: Bool = false
     @Published public var isServiceActive: Bool = true
@@ -74,6 +76,8 @@ public final class AppCoordinator: ObservableObject {
         self.activeProviderKind = currentSettings.activeProvider
         self.shortcutConfiguration = currentSettings.shortcutConfiguration
         self.answerKeyShortcutConfiguration = currentSettings.answerKeyShortcutConfiguration
+        self.captureMode = currentSettings.captureMode
+        self.captureRegion = currentSettings.captureRegion
         self.isAccessibilityEnabled = currentSettings.isAccessibilityEnabled
 
         self.floatingWindowController = FloatingWindowController(coordinator: self)
@@ -229,6 +233,43 @@ public final class AppCoordinator: ObservableObject {
         settingsStore.update { $0.isInMemoryOnlyCapture = enabled }
     }
 
+    /// Updates capture scope mode (Full Screen vs Selected Area) and persists to settings.
+    public func updateCaptureMode(_ mode: CaptureMode) {
+        self.captureMode = mode
+        settingsStore.update { $0.captureMode = mode }
+    }
+
+    /// Updates saved capture region and persists to settings.
+    public func updateCaptureRegion(_ region: CaptureRegion?) {
+        self.captureRegion = region
+        settingsStore.update { $0.captureRegion = region }
+        if region == nil && captureMode == .selectedArea {
+            updateCaptureMode(.fullDisplay)
+        }
+    }
+
+    /// Opens the full-screen drag-to-select overlay so the user can define a capture region.
+    public func startRegionSelection() {
+        let wasDashboardVisible = isDashboardVisible
+        if wasDashboardVisible {
+            hideDashboard()
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            RegionSelectionOverlayController.shared.beginSelection { region in
+                guard let self = self else { return }
+                if let region = region {
+                    self.updateCaptureRegion(region)
+                    self.updateCaptureMode(.selectedArea)
+                    CBTLogger.shared.info(CBTLogger.shared.capture, "Selected capture area: \(region.dimensionText)")
+                }
+                if wasDashboardVisible {
+                    self.showDashboard()
+                }
+            }
+        }
+    }
+
     /// Saves API key in macOS Keychain.
     public func saveAPIKey(_ key: String, for provider: AIProviderKind) throws {
         try keychainManager.saveKey(key, for: provider)
@@ -372,7 +413,7 @@ public final class AppCoordinator: ObservableObject {
         floatingWindowController?.show()
 
         let activeItems = answerKeyStore.activeItemsWithSetName()
-        let match = answerKeyMatcher.match(question: question, against: activeItems)
+        let match = answerKeyMatcher.match(question: question, ocrResult: lastOCRResult, against: activeItems)
 
         self.lastAnswerKeyMatch = match
         self.lastResultSource = match != nil ? .answerKey : .answerKeyNotFound
@@ -521,7 +562,12 @@ public final class AppCoordinator: ObservableObject {
         // 2. Standard Screen Capture + Vision OCR pipeline
         do {
             updateProcessingStatus(.capturing)
-            let frame = try await captureManager.captureMainDisplay()
+            let frame: CapturedFrame
+            if captureMode == .selectedArea, let region = captureRegion {
+                frame = try await captureManager.captureRegion(region)
+            } else {
+                frame = try await captureManager.captureMainDisplay()
+            }
             self.lastCapturedFrame = frame
 
             try Task.checkCancellation()

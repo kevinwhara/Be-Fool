@@ -19,6 +19,7 @@ public struct CapturePrivacyTabView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 capturePermissionSection
+                captureAreaSection
                 privacyModeSection
                 floatingWindowDurationSection
                 accessibilitySection
@@ -77,6 +78,76 @@ public struct CapturePrivacyTabView: View {
                             .font(.title2)
                     }
                 }
+            }
+            .padding(14)
+            .background(Color(NSColor.controlBackgroundColor))
+            .cornerRadius(8)
+        }
+    }
+
+    private var captureAreaSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Capture Area")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundColor(.secondary)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Capture Mode:")
+                        .font(.body)
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { coordinator.captureMode },
+                        set: { newMode in
+                            if newMode == .selectedArea && coordinator.captureRegion == nil {
+                                coordinator.startRegionSelection()
+                            } else {
+                                coordinator.updateCaptureMode(newMode)
+                            }
+                        }
+                    )) {
+                        ForEach(CaptureMode.allCases, id: \.self) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 180)
+                }
+
+                Divider()
+
+                HStack(spacing: 10) {
+                    if let region = coordinator.captureRegion {
+                        Label("Saved Area: \(region.dimensionText)", systemImage: "crop")
+                            .font(.caption)
+                            .foregroundColor(.accentColor)
+                    } else {
+                        Text("No area selected yet (using Full Screen)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    if coordinator.captureRegion != nil {
+                        Button("Reset") {
+                            coordinator.updateCaptureRegion(nil)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+
+                    Button(coordinator.captureRegion == nil ? "Select Area..." : "Change Area...") {
+                        coordinator.startRegionSelection()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
+
+                Text("Drag a box around the question and choices once. Shortcuts will only capture that region, making OCR faster and cleaner.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
             .padding(14)
             .background(Color(NSColor.controlBackgroundColor))

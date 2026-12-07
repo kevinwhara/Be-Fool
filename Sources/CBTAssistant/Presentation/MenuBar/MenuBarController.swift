@@ -138,6 +138,21 @@ public final class MenuBarController: NSObject {
         dashboardItem.target = self
         menu.addItem(dashboardItem)
 
+        // Action: Select Capture Area
+        let areaTitle: String
+        if coordinator.captureMode == .selectedArea, let region = coordinator.captureRegion {
+            areaTitle = "Select Capture Area (\(region.dimensionText))..."
+        } else {
+            areaTitle = "Select Capture Area..."
+        }
+        let selectAreaItem = NSMenuItem(
+            title: areaTitle,
+            action: #selector(handleSelectCaptureArea),
+            keyEquivalent: ""
+        )
+        selectAreaItem.target = self
+        menu.addItem(selectAreaItem)
+
         // Action: Toggle Shortcut
         let toggleShortcutTitle = coordinator.shortcutConfiguration.isEnabled ? "Disable Shortcut" : "Enable Shortcut"
         let toggleShortcutItem = NSMenuItem(
@@ -229,6 +244,10 @@ public final class MenuBarController: NSObject {
 
     @objc private func handleOpenDashboard() {
         coordinator.showDashboard()
+    }
+
+    @objc private func handleSelectCaptureArea() {
+        coordinator.startRegionSelection()
     }
 
     @objc private func handleToggleShortcut() {

@@ -7,6 +7,7 @@ public protocol ScreenCapturing: Sendable {
     func checkPermission() -> CapturePermissionStatus
     func fetchAvailableSources() async throws -> [CaptureSource]
     func captureMainDisplay() async throws -> CapturedFrame
+    func captureRegion(_ region: CaptureRegion) async throws -> CapturedFrame
     func captureDisplay(id: CGDirectDisplayID) async throws -> CapturedFrame
     func captureWindow(id: CGWindowID) async throws -> CapturedFrame
 }
@@ -95,6 +96,47 @@ public final class ScreenCaptureManager: ScreenCapturing, @unchecked Sendable {
             throw cbtError
         } catch {
             CBTLogger.shared.error(CBTLogger.shared.capture, "ScreenCaptureKit capture failed: \(error.localizedDescription)")
+            throw CBTError.captureFailed(reason: error.localizedDescription)
+        }
+    }
+
+    /// Captures a specific user-selected normalized region of the target display in memory.
+    public func captureRegion(_ region: CaptureRegion) async throws -> CapturedFrame {
+        guard permissionManager.checkPermission() == .authorized else {
+            throw CBTError.capturePermissionDenied
+        }
+
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            let targetDisplay: SCDisplay?
+            if let preferredID = region.displayID {
+                targetDisplay = content.displays.first(where: { $0.displayID == preferredID }) ?? content.displays.first
+            } else {
+                targetDisplay = content.displays.first
+            }
+
+            guard let display = targetDisplay else {
+                throw CBTError.captureFailed(reason: "No active display found.")
+            }
+
+            let sourceRect = region.toSourceRect(displayWidth: display.width, displayHeight: display.height)
+            let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
+            let config = SCStreamConfiguration()
+            config.sourceRect = sourceRect
+            config.width = max(1, Int(sourceRect.width.rounded()) * 2)
+            config.height = max(1, Int(sourceRect.height.rounded()) * 2)
+            config.showsCursor = false
+
+            CBTLogger.shared.info(
+                CBTLogger.shared.capture,
+                "Capturing selected region (\(Int(sourceRect.width))x\(Int(sourceRect.height)))"
+            )
+            let cgImage = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            return CapturedFrame(image: cgImage)
+        } catch let cbtError as CBTError {
+            throw cbtError
+        } catch {
+            CBTLogger.shared.error(CBTLogger.shared.capture, "ScreenCaptureKit region capture failed: \(error.localizedDescription)")
             throw CBTError.captureFailed(reason: error.localizedDescription)
         }
     }

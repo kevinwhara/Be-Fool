@@ -1,6 +1,6 @@
 import Foundation
 
-/// Real API adapter for OpenAI (GPT-4o, GPT-4o-mini).
+/// Real API adapter for OpenAI (GPT-4o, GPT-5, o-series, etc.).
 public final class OpenAIProvider: AIProvider, @unchecked Sendable {
     public let kind: AIProviderKind = .openai
     public let defaultModel: String
@@ -28,13 +28,15 @@ public final class OpenAIProvider: AIProvider, @unchecked Sendable {
         let prompt = AIRequestBuilder.buildAnalysisPrompt(for: request.question)
         let effectiveModel = (request.model?.trimmingCharacters(in: .whitespaces).isEmpty == false) ? request.model! : defaultModel
 
+        let temperature: Double? = Self.supportsCustomTemperature(for: effectiveModel) ? 0.1 : nil
+
         let payload = OpenAIChatPayload(
             model: effectiveModel,
             messages: [
                 OpenAIMessage(role: "system", content: request.systemInstruction),
                 OpenAIMessage(role: "user", content: prompt)
             ],
-            temperature: 0.1,
+            temperature: temperature,
             response_format: OpenAIResponseFormat(type: "json_object")
         )
 
@@ -91,6 +93,18 @@ public final class OpenAIProvider: AIProvider, @unchecked Sendable {
         }
         return true
     }
+
+    /// Reasoning models (o1/o3/o4) and GPT-5/GPT-6 series reject custom temperature values (e.g. 0.1).
+    public static func supportsCustomTemperature(for model: String) -> Bool {
+        let normalized = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalized.hasPrefix("o1") || normalized.hasPrefix("o3") || normalized.hasPrefix("o4") {
+            return false
+        }
+        if normalized.hasPrefix("gpt-5") || normalized.hasPrefix("gpt-6") {
+            return false
+        }
+        return true
+    }
 }
 
 // MARK: - OpenAI Codable DTOs
@@ -98,7 +112,7 @@ public final class OpenAIProvider: AIProvider, @unchecked Sendable {
 private struct OpenAIChatPayload: Codable {
     let model: String
     let messages: [OpenAIMessage]
-    let temperature: Double
+    let temperature: Double?
     let response_format: OpenAIResponseFormat?
 }
 

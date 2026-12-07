@@ -26,6 +26,7 @@ final class MockPermissionManager: CapturePermissionManaging, @unchecked Sendabl
 
 final class MockScreenCaptureManager: ScreenCapturing, @unchecked Sendable {
     var shouldFail = false
+    var lastCapturedRegion: CaptureRegion?
 
     func checkPermission() -> CapturePermissionStatus {
         return .authorized
@@ -44,6 +45,11 @@ final class MockScreenCaptureManager: ScreenCapturing, @unchecked Sendable {
         }
         let dummyImage = createDummyCGImage()
         return CapturedFrame(image: dummyImage)
+    }
+
+    func captureRegion(_ region: CaptureRegion) async throws -> CapturedFrame {
+        lastCapturedRegion = region
+        return try await captureMainDisplay()
     }
 
     func captureDisplay(id: CGDirectDisplayID) async throws -> CapturedFrame {
@@ -1805,5 +1811,156 @@ struct CBTAssistantFoundationTests {
         // Now matcher finds it offline!
         let matched = matcher.match(question: ocrQ, against: store.activeItemsWithSetName())
         #expect(matched != nil)
+    }
+
+    @Test("Verify OpenAIProvider omits temperature for GPT-5/6 and o1/o3/o4 reasoning models")
+    func openAITemperatureCompatibility() async throws {
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "gpt-4o-mini") == true)
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "gpt-4.1") == true)
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "gpt-5") == false)
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "gpt-5-mini") == false)
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "gpt-6") == false)
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "o1") == false)
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "o3-mini") == false)
+        #expect(OpenAIProvider.supportsCustomTemperature(for: "o4-mini") == false)
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        let successBody = """
+        {
+          "choices": [
+            {
+              "message": {
+                "role": "assistant",
+                "content": "{\\"answer\\": \\"B\\", \\"explanation\\": \\"OK\\", \\"confidence\\": 0.9}"
+              }
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        var capturedPayloads: [[String: Any]] = []
+        MockURLProtocol.requestHandler = { request in
+            if let body = request.httpBody,
+               let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                capturedPayloads.append(json)
+            } else if let stream = request.httpBodyStream {
+                stream.open()
+                var data = Data()
+                let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 4096)
+                defer { buffer.deallocate(); stream.close() }
+                while stream.hasBytesAvailable {
+                    let read = stream.read(buffer, maxLength: 4096)
+                    if read > 0 { data.append(buffer, count: read) } else { break }
+                }
+                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    capturedPayloads.append(json)
+                }
+            }
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, successBody)
+        }
+
+        let provider = OpenAIProvider(session: session)
+        let q = ParsedQuestion(type: .multipleChoice, stem: "1+1?", options: [ParsedOption(label: "A", text: "1"), ParsedOption(label: "B", text: "2")], rawText: "1+1?")
+
+        _ = try await provider.analyze(request: AIAnalysisRequest(question: q, model: "gpt-5-mini"), apiKey: "sk-test")
+        _ = try await provider.analyze(request: AIAnalysisRequest(question: q, model: "gpt-4o-mini"), apiKey: "sk-test")
+
+        #expect(capturedPayloads.count == 2)
+        #expect(capturedPayloads[0]["temperature"] == nil)
+        #expect(capturedPayloads[1]["temperature"] != nil)
+    }
+
+    @Test("Verify AnswerKeyMatcher filters noisy full-screen OCR lines and matches via sliding window")
+    func answerKeyMatcherFiltersNoisyFullScreenOCR() {
+        let setId = UUID()
+        let storedItem = AnswerKeyItem(
+            setId: setId,
+            questionText: "Proses tumbuhan hijau membuat makanan dengan bantuan cahaya matahari disebut?",
+            correctOptionLabel: "B",
+            correctAnswerText: "Fotosintesis"
+        )
+
+        // Simulate noisy full-screen capture with menu bar, URL, timer, sidebar numbers, and OCR typo ("cahava")
+        let ocrLines = [
+            RecognizedTextLine(text: "File Edit View History Bookmarks", confidence: 0.99, boundingBox: CGRect(x: 0.01, y: 0.96, width: 0.5, height: 0.02)),
+            RecognizedTextLine(text: "https://ujian.sekolah.sch.id/cbt/soal", confidence: 0.98, boundingBox: CGRect(x: 0.1, y: 0.88, width: 0.4, height: 0.02)),
+            RecognizedTextLine(text: "Sisa Waktu 42:15", confidence: 0.98, boundingBox: CGRect(x: 0.8, y: 0.85, width: 0.15, height: 0.02)),
+            RecognizedTextLine(text: "1", confidence: 0.99, boundingBox: CGRect(x: 0.82, y: 0.70, width: 0.02, height: 0.02)),
+            RecognizedTextLine(text: "12", confidence: 0.99, boundingBox: CGRect(x: 0.85, y: 0.70, width: 0.02, height: 0.02)),
+            RecognizedTextLine(text: "Proses tumbuhan hijau membuat makanan", confidence: 0.97, boundingBox: CGRect(x: 0.1, y: 0.65, width: 0.5, height: 0.03)),
+            RecognizedTextLine(text: "dengan bantuan cahava matahari disebut?", confidence: 0.95, boundingBox: CGRect(x: 0.1, y: 0.61, width: 0.5, height: 0.03)),
+            RecognizedTextLine(text: "Selanjutnya", confidence: 0.99, boundingBox: CGRect(x: 0.7, y: 0.20, width: 0.1, height: 0.02)),
+            RecognizedTextLine(text: "Ragu-ragu", confidence: 0.99, boundingBox: CGRect(x: 0.5, y: 0.20, width: 0.1, height: 0.02))
+        ]
+        let ocrResult = OCRResult(lines: ocrLines, recognizedLanguages: ["id-ID"], processingTime: 0.1)
+
+        let noisyParsed = ParsedQuestion(
+            type: .multipleChoice,
+            stem: ocrLines.map { $0.text }.joined(separator: " "),
+            options: [
+                ParsedOption(label: "A", text: "Respirasi"),
+                ParsedOption(label: "B", text: "Transpirasi"),
+                ParsedOption(label: "C", text: "Fotosintesis")
+            ],
+            rawText: ocrLines.map { $0.text }.joined(separator: "\n")
+        )
+
+        let matcher = AnswerKeyMatcher()
+        let match = matcher.match(question: noisyParsed, ocrResult: ocrResult, against: [(setName: "Biologi", item: storedItem)])
+
+        #expect(match != nil)
+        #expect(match?.matchedOptionLabel == "C")
+        #expect(match?.matchedOptionText == "Fotosintesis")
+        #expect((match?.confidence ?? 0) >= 0.65)
+    }
+
+    @Test("Verify CaptureRegion normalization and AppCoordinator selected-area capture routing")
+    @MainActor
+    func selectedAreaCaptureRouting() async throws {
+        let region = CaptureRegion(
+            x: 0.25,
+            y: 0.20,
+            width: 0.50,
+            height: 0.40,
+            pixelWidth: 960,
+            pixelHeight: 432,
+            displayID: 1
+        )
+
+        let sourceRect = region.toSourceRect(displayWidth: 1920, displayHeight: 1080)
+        #expect(sourceRect.origin.x == 480)
+        #expect(sourceRect.origin.y == 216)
+        #expect(sourceRect.size.width == 960)
+        #expect(sourceRect.size.height == 432)
+        #expect(region.dimensionText == "960 × 432 px")
+
+        let mockCapture = MockScreenCaptureManager()
+        let mockOCR = MockOCREngine()
+
+        let suiteName = "test.region.\(UUID().uuidString)"
+        let settingsStore = SettingsStore(userDefaults: UserDefaults(suiteName: suiteName)!, key: "s")
+        let coordinator = AppCoordinator(
+            shortcutManager: ShortcutManager(),
+            permissionManager: MockPermissionManager(),
+            captureManager: mockCapture,
+            ocrService: mockOCR,
+            settingsStore: settingsStore,
+            historyStore: HistoryStore(repository: nil)
+        )
+
+        coordinator.updateCaptureRegion(region)
+        coordinator.updateCaptureMode(.selectedArea)
+
+        _ = try await coordinator.performCapture()
+        #expect(mockCapture.lastCapturedRegion == region)
+        #expect(settingsStore.settings.captureMode == .selectedArea)
+        #expect(settingsStore.settings.captureRegion == region)
+
+        coordinator.updateCaptureRegion(nil)
+        #expect(coordinator.captureMode == .fullDisplay)
     }
 }
