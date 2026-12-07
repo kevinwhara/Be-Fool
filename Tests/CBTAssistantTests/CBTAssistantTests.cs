@@ -283,8 +283,8 @@ namespace CBTAssistantTests
         {
             Expect(CBTAppInfo.AppName == "Be Fool");
             Expect(CBTAppInfo.BundleIdentifier == "com.befool.app");
-            Expect(CBTAppInfo.Version == "1.0.0");
-            Expect(CBTAppInfo.BuildNumber == "1");
+            Expect(CBTAppInfo.Version == "1.0.4");
+            Expect(CBTAppInfo.BuildNumber == "4");
         }
 
         // 02

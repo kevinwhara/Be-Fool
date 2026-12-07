@@ -9,8 +9,8 @@ namespace CBTAssistant.Core
     {
         public const string AppName = "Be Fool";
         public const string BundleIdentifier = "com.befool.app";
-        public const string Version = "1.0.0";
-        public const string BuildNumber = "1";
+        public const string Version = "1.0.4";
+        public const string BuildNumber = "4";
         public const string Platform = "Windows Native (C# / WPF / Win32 / WinRT)";
     }
 }
