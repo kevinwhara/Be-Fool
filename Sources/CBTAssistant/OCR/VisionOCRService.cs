@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using CBTAssistant.Core;
@@ -33,7 +33,7 @@ namespace CBTAssistant.OCR
         private static readonly Dictionary<string, OcrEngine> _engineCache = new Dictionary<string, OcrEngine>(StringComparer.OrdinalIgnoreCase);
         private static OcrEngine _profileDefaultEngine;
         private static readonly System.Text.RegularExpressions.Regex QuestionAnchorRegex =
-            new System.Text.RegularExpressions.Regex(@"^Soal\s+(?:Nomor\s+)?\d+", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+            new System.Text.RegularExpressions.Regex(@"^(?:Soal\s+(?:Nomor\s+)?\d+|Pertanyaan\s+\d+|Question\s+\d+|No\.\s*\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static readonly ColorMatrix DarkThemeInvertMatrix = new ColorMatrix(new float[][]
         {
@@ -82,17 +82,17 @@ namespace CBTAssistant.OCR
 
                 Bitmap ocrBitmap = image;
                 bool ownsOcrBitmap = false;
-                if (shouldUpscale)
+                bool isDark = IsDarkThemeImage(image);
+                if (shouldUpscale || isDark)
                 {
-                    bool isDark = IsDarkThemeImage(image);
                     ocrBitmap = new Bitmap(targetW, targetH, PixelFormat.Format32bppPArgb);
                     ownsOcrBitmap = true;
                     using (Graphics g = Graphics.FromImage(ocrBitmap))
                     {
-                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighSpeed;
-                        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighSpeed;
-                        g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighSpeed;
+                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                        g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
 
                         if (isDark)
                         {
@@ -111,38 +111,17 @@ namespace CBTAssistant.OCR
 
                 try
                 {
-                    using (MemoryStream ms = new MemoryStream(Math.Min(targetW * targetH, 4 * 1024 * 1024)))
+                    using (SoftwareBitmap softwareBitmap = CreateSoftwareBitmapDirect(ocrBitmap))
                     {
-                        // Encode as PNG in memory (~15-30x smaller than raw 46MB BMP buffer) so WinRT stream transfer & GC pressure are minimal
-                        ocrBitmap.Save(ms, ImageFormat.Png);
-                        byte[] encodedBytes = ms.ToArray();
-
-                        using (InMemoryRandomAccessStream winRtStream = new InMemoryRandomAccessStream())
+                        OcrResult winOcrResult = await AwaitWinRT(engine.RecognizeAsync(softwareBitmap)).ConfigureAwait(false);
+                        if (winOcrResult != null && winOcrResult.Lines != null)
                         {
-                            using (DataWriter writer = new DataWriter(winRtStream))
+                            foreach (OcrLine line in winOcrResult.Lines)
                             {
-                                writer.WriteBytes(encodedBytes);
-                                await AwaitWinRT(writer.StoreAsync()).ConfigureAwait(false);
-                                await AwaitWinRT(writer.FlushAsync()).ConfigureAwait(false);
-                                writer.DetachStream();
-                            }
+                                if (string.IsNullOrWhiteSpace(line.Text)) continue;
 
-                            winRtStream.Seek(0);
-
-                            BitmapDecoder decoder = await AwaitWinRT(BitmapDecoder.CreateAsync(winRtStream)).ConfigureAwait(false);
-                            using (SoftwareBitmap softwareBitmap = await AwaitWinRT(decoder.GetSoftwareBitmapAsync()).ConfigureAwait(false))
-                            {
-                                OcrResult winOcrResult = await AwaitWinRT(engine.RecognizeAsync(softwareBitmap)).ConfigureAwait(false);
-                                if (winOcrResult != null && winOcrResult.Lines != null)
-                                {
-                                    foreach (OcrLine line in winOcrResult.Lines)
-                                    {
-                                        if (string.IsNullOrWhiteSpace(line.Text)) continue;
-
-                                        RectangleF normBox = ComputeNormalizedBoundingBox(line, targetW, targetH);
-                                        recognizedLines.Add(new RecognizedTextLine(line.Text.Trim(), 0.96f, normBox));
-                                    }
-                                }
+                                RectangleF normBox = ComputeNormalizedBoundingBox(line, targetW, targetH);
+                                recognizedLines.Add(new RecognizedTextLine(line.Text.Trim(), 0.96f, normBox));
                             }
                         }
                     }
@@ -172,6 +151,42 @@ namespace CBTAssistant.OCR
             catch (Exception ex)
             {
                 throw CBTError.OCRRecognitionFailed(ex.Message);
+            }
+        }
+
+        private static SoftwareBitmap CreateSoftwareBitmapDirect(Bitmap bmp)
+        {
+            int w = bmp.Width;
+            int h = bmp.Height;
+            BitmapData data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            try
+            {
+                int rowBytes = w * 4;
+                byte[] pixels = new byte[rowBytes * h];
+                int stride = data.Stride;
+                if (stride == rowBytes)
+                {
+                    Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+                }
+                else
+                {
+                    for (int y = 0; y < h; y++)
+                    {
+                        IntPtr srcRow = new IntPtr(data.Scan0.ToInt64() + (long)y * stride);
+                        Marshal.Copy(srcRow, pixels, y * rowBytes, rowBytes);
+                    }
+                }
+
+                using (DataWriter writer = new DataWriter())
+                {
+                    writer.WriteBytes(pixels);
+                    IBuffer buffer = writer.DetachBuffer();
+                    return SoftwareBitmap.CreateCopyFromBuffer(buffer, BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Premultiplied);
+                }
+            }
+            finally
+            {
+                bmp.UnlockBits(data);
             }
         }
 
@@ -288,15 +303,15 @@ namespace CBTAssistant.OCR
 
             // If this is a real multi-line screen OCR (with non-empty bounding boxes),
             // use a tight row tolerance based on line height and merge horizontal fragments on the same row.
-            bool hasRealLayoutBoxes = lines.Count >= 6;
+            int validLayoutBoxes = 0;
             foreach (RecognizedTextLine l in lines)
             {
-                if (l.BoundingBox.Height <= 0 || l.BoundingBox.Height > 0.03f)
+                if (l.BoundingBox.Height > 0 && l.BoundingBox.Height <= 0.12f)
                 {
-                    hasRealLayoutBoxes = false;
-                    break;
+                    validLayoutBoxes++;
                 }
             }
+            bool hasRealLayoutBoxes = lines.Count >= 6 && validLayoutBoxes >= (lines.Count * 2) / 3;
 
             if (!hasRealLayoutBoxes)
             {
@@ -431,8 +446,8 @@ namespace CBTAssistant.OCR
                     float currentRight = current.BoundingBox.X + current.BoundingBox.Width;
                     float gapX = next.BoundingBox.X - currentRight;
 
-                    // Merge if on the same visual column (horizontal gap < 12% of screen width)
-                    if (gapX < 0.12f)
+                    // Merge if on the same visual column (horizontal gap < 6.5% of screen width)
+                    if (gapX < 0.065f)
                     {
                         string combinedText = (current.Text + " " + next.Text).Trim();
                         float minX = Math.Min(current.BoundingBox.X, next.BoundingBox.X);
