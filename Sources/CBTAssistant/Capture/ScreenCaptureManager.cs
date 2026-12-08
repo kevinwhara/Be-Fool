@@ -85,7 +85,7 @@ namespace CBTAssistant.Capture
                         height = Math.Max(bounds.Height, 600);
                     }
 
-                    Bitmap bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+                    Bitmap bitmap = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
                     using (Graphics g = Graphics.FromImage(bitmap))
                     {
                         g.CopyFromScreen(0, 0, 0, 0, new Size(width, height), CopyPixelOperation.SourceCopy);
@@ -111,18 +111,23 @@ namespace CBTAssistant.Capture
             {
                 try
                 {
-                    int w = Math.Max(16, physicalRegion.Width);
-                    int h = Math.Max(16, physicalRegion.Height);
+                    Rectangle virtualBounds = SystemInformation.VirtualScreen;
+                    int x = Math.Max(virtualBounds.Left, physicalRegion.X);
+                    int y = Math.Max(virtualBounds.Top, physicalRegion.Y);
+                    int maxW = Math.Max(16, virtualBounds.Right - x);
+                    int maxH = Math.Max(16, virtualBounds.Bottom - y);
+                    int w = Math.Min(maxW, Math.Max(16, physicalRegion.Width));
+                    int h = Math.Min(maxH, Math.Max(16, physicalRegion.Height));
 
-                    Bitmap bitmap = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                    Bitmap bitmap = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
                     using (Graphics g = Graphics.FromImage(bitmap))
                     {
-                        g.CopyFromScreen(physicalRegion.X, physicalRegion.Y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+                        g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
                     }
 
                     CBTLogger.Shared.Info(
                         CBTLogger.Shared.Capture,
-                        string.Format("Captured selected region strictly in memory ({0}x{1} at {2},{3})", w, h, physicalRegion.X, physicalRegion.Y)
+                        string.Format("Captured selected region strictly in memory ({0}x{1} at {2},{3})", w, h, x, y)
                     );
 
                     return new CapturedFrame(bitmap);

@@ -46,6 +46,7 @@ namespace CBTAssistant.Presentation
                         WindowStyle = WindowStyle.None,
                         ResizeMode = ResizeMode.NoResize,
                         AllowsTransparency = true,
+                        UseLayoutRounding = true,
                         Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(68, 0, 0, 0)),
                         Topmost = true,
                         ShowInTaskbar = false,
@@ -87,6 +88,7 @@ namespace CBTAssistant.Presentation
                         Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(28, 255, 255, 255)),
                         Visibility = Visibility.Collapsed
                     };
+                    RenderOptions.SetEdgeMode(selectionRect, EdgeMode.Aliased);
                     canvas.Children.Add(selectionRect);
 
                     Border sizeBadge = new Border
