@@ -333,7 +333,12 @@ namespace CBTAssistant.Presentation
             string shortcutDesc = _coordinator.ShortcutStatus.Kind == ShortcutStatusKind.Registered
                 ? string.Format("{0} (Active)", _coordinator.ShortcutStatus.Detail)
                 : (_coordinator.ShortcutStatus.Kind == ShortcutStatusKind.Error ? "Error: " + _coordinator.ShortcutStatus.Detail : "Disabled");
-            statusRows.Children.Add(CreateKeyValueRow("Global Shortcut", shortcutDesc));
+            statusRows.Children.Add(CreateKeyValueRow("Full-Screen Shortcut", shortcutDesc));
+
+            string regionDesc = _coordinator.RegionShortcutStatus.Kind == ShortcutStatusKind.Registered
+                ? string.Format("{0} (Active)", _coordinator.RegionShortcutStatus.Detail)
+                : (_coordinator.RegionShortcutStatus.Kind == ShortcutStatusKind.Error ? "Error: " + _coordinator.RegionShortcutStatus.Detail : "Disabled");
+            statusRows.Children.Add(CreateKeyValueRow("Select Area Shortcut", regionDesc));
             statusRows.Children.Add(CreateKeyValueRow("Screen Capture Access", _coordinator.CapturePermissionStatus.ToString()));
             stack.Children.Add(CreateCard("System Status", statusRows));
 
@@ -425,14 +430,22 @@ namespace CBTAssistant.Presentation
             };
 
             Button captureBtn = CreateActionButton("Capture & Analyze Now", true);
+            captureBtn.Margin = new Thickness(0, 0, 10, 0);
             captureBtn.Click += delegate
             {
                 _coordinator.HandleShortcutTriggered();
             };
 
+            Button selectAreaBtn = CreateActionButton("Select Area", false);
+            selectAreaBtn.Click += delegate
+            {
+                _coordinator.HandleRegionShortcutTriggered();
+            };
+
             actionsPanel.Children.Add(pauseBtn);
             actionsPanel.Children.Add(resetBtn);
             actionsPanel.Children.Add(captureBtn);
+            actionsPanel.Children.Add(selectAreaBtn);
             stack.Children.Add(CreateCard("Quick Actions", actionsPanel));
 
             sv.Content = stack;
@@ -611,12 +624,44 @@ namespace CBTAssistant.Presentation
             ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             StackPanel stack = new StackPanel { Margin = new Thickness(22) };
 
-            ShortcutConfiguration cfg = _coordinator.ShortcutConfiguration.Clone();
+            AddShortcutConfigSection(
+                stack,
+                "Full-Screen Capture",
+                _coordinator.ShortcutConfiguration.Clone(),
+                delegate(ShortcutConfiguration updated)
+                {
+                    _coordinator.UpdateShortcutConfiguration(updated);
+                    RefreshUI();
+                }
+            );
 
+            AddShortcutConfigSection(
+                stack,
+                "Select Area Capture",
+                _coordinator.RegionShortcutConfiguration != null
+                    ? _coordinator.RegionShortcutConfiguration.Clone()
+                    : ShortcutConfiguration.DefaultRegion(),
+                delegate(ShortcutConfiguration updated)
+                {
+                    _coordinator.UpdateRegionShortcutConfiguration(updated);
+                    RefreshUI();
+                }
+            );
+
+            sv.Content = stack;
+            return sv;
+        }
+
+        private void AddShortcutConfigSection(
+            StackPanel stack,
+            string sectionTitle,
+            ShortcutConfiguration cfg,
+            Action<ShortcutConfiguration> onApply)
+        {
             // Enable toggle
             CheckBox enableCb = new CheckBox
             {
-                Content = "Enable Global Trigger (" + cfg.DisplayString + ")",
+                Content = "Enable " + sectionTitle + " (" + cfg.DisplayString + ")",
                 IsChecked = cfg.IsEnabled,
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold
@@ -624,10 +669,9 @@ namespace CBTAssistant.Presentation
             enableCb.Click += delegate
             {
                 cfg.IsEnabled = enableCb.IsChecked == true;
-                _coordinator.UpdateShortcutConfiguration(cfg);
-                RefreshUI();
+                onApply(cfg);
             };
-            stack.Children.Add(CreateCard("Global Activation", enableCb));
+            stack.Children.Add(CreateCard(sectionTitle + " Activation", enableCb));
 
             // Mode Picker
             StackPanel modeStack = new StackPanel();
@@ -643,12 +687,11 @@ namespace CBTAssistant.Presentation
                 if (modeCombo.SelectedIndex >= 0)
                 {
                     cfg.Mode = modes[modeCombo.SelectedIndex];
-                    _coordinator.UpdateShortcutConfiguration(cfg);
-                    RefreshUI();
+                    onApply(cfg);
                 }
             };
             modeStack.Children.Add(modeCombo);
-            stack.Children.Add(CreateCard("Trigger Mechanism (4 Modes)", modeStack));
+            stack.Children.Add(CreateCard(sectionTitle + " Trigger Mode", modeStack));
 
             // Mode-specific configuration
             StackPanel detailStack = new StackPanel();
@@ -676,8 +719,7 @@ namespace CBTAssistant.Presentation
                     if (altCb.IsChecked == true) mods |= ShortcutModifiers.Option;
                     cfg.Modifiers = mods;
                     if (keyCombo.SelectedIndex >= 0) cfg.Key = ShortcutKey.AvailableKeys[keyCombo.SelectedIndex];
-                    _coordinator.UpdateShortcutConfiguration(cfg);
-                    RefreshUI();
+                    onApply(cfg);
                 };
 
                 ctrlCb.Click += delegate { applyHotkey(); };
@@ -706,8 +748,7 @@ namespace CBTAssistant.Presentation
                     if (fnCombo.SelectedIndex >= 0)
                     {
                         cfg.FunctionKey = ShortcutKey.AvailableFunctionKeys[fnCombo.SelectedIndex];
-                        _coordinator.UpdateShortcutConfiguration(cfg);
-                        RefreshUI();
+                        onApply(cfg);
                     }
                 };
                 detailStack.Children.Add(fnCombo);
@@ -726,8 +767,7 @@ namespace CBTAssistant.Presentation
                     if (dtCombo.SelectedIndex >= 0)
                     {
                         cfg.DoubleTapKey = dtKeys[dtCombo.SelectedIndex];
-                        _coordinator.UpdateShortcutConfiguration(cfg);
-                        RefreshUI();
+                        onApply(cfg);
                     }
                 };
                 detailStack.Children.Add(dtCombo);
@@ -740,18 +780,14 @@ namespace CBTAssistant.Presentation
                 applyKwBtn.Click += delegate
                 {
                     cfg.Keyword = string.IsNullOrWhiteSpace(kwBox.Text) ? "bf" : kwBox.Text.Trim();
-                    _coordinator.UpdateShortcutConfiguration(cfg);
-                    RefreshUI();
+                    onApply(cfg);
                 };
                 kwPanel.Children.Add(kwBox);
                 kwPanel.Children.Add(applyKwBtn);
                 detailStack.Children.Add(kwPanel);
             }
 
-            stack.Children.Add(CreateCard("Trigger Configuration", detailStack));
-
-            sv.Content = stack;
-            return sv;
+            stack.Children.Add(CreateCard(sectionTitle + " Configuration", detailStack));
         }
 
         #endregion

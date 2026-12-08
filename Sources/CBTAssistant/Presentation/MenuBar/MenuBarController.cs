@@ -150,6 +150,23 @@ namespace CBTAssistant.Presentation
             shortcutItem.Enabled = false;
             _contextMenu.Items.Add(shortcutItem);
 
+            string regionShortcutTitle;
+            if (_coordinator.RegionShortcutStatus.Kind == ShortcutStatusKind.Registered)
+            {
+                regionShortcutTitle = string.Format("Select Area: {0} (Active)", _coordinator.RegionShortcutStatus.Detail);
+            }
+            else if (_coordinator.RegionShortcutStatus.Kind == ShortcutStatusKind.Error)
+            {
+                regionShortcutTitle = string.Format("Select Area Error: {0}", _coordinator.RegionShortcutStatus.Detail);
+            }
+            else
+            {
+                regionShortcutTitle = "Select Area: Disabled";
+            }
+            ToolStripMenuItem regionShortcutItem = new ToolStripMenuItem(regionShortcutTitle);
+            regionShortcutItem.Enabled = false;
+            _contextMenu.Items.Add(regionShortcutItem);
+
             _contextMenu.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem openDashboardItem = new ToolStripMenuItem("Open Dashboard");
@@ -159,6 +176,10 @@ namespace CBTAssistant.Presentation
             ToolStripMenuItem captureNowItem = new ToolStripMenuItem("Capture & Analyze Now");
             captureNowItem.Click += delegate { _coordinator.HandleShortcutTriggered(); };
             _contextMenu.Items.Add(captureNowItem);
+
+            ToolStripMenuItem selectAreaNowItem = new ToolStripMenuItem("Select Area & Analyze");
+            selectAreaNowItem.Click += delegate { _coordinator.HandleRegionShortcutTriggered(); };
+            _contextMenu.Items.Add(selectAreaNowItem);
 
             string toggleShortcutTitle = _coordinator.ShortcutConfiguration.IsEnabled ? "Disable Shortcut" : "Enable Shortcut";
             ToolStripMenuItem toggleShortcutItem = new ToolStripMenuItem(toggleShortcutTitle);

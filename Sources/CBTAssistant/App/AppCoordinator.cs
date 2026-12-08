@@ -62,6 +62,8 @@ namespace CBTAssistant.App
         private ProcessingStatus _processingStatus = ProcessingStatus.Idle;
         private ShortcutStatus _shortcutStatus = ShortcutStatus.Disabled;
         private ShortcutConfiguration _shortcutConfiguration = ShortcutConfiguration.Default();
+        private ShortcutStatus _regionShortcutStatus = ShortcutStatus.Disabled;
+        private ShortcutConfiguration _regionShortcutConfiguration = ShortcutConfiguration.DefaultRegion();
         private CapturePermissionStatus _capturePermissionStatus = CapturePermissionStatus.NotDetermined;
         private bool _isAccessibilityEnabled;
         private bool _isServiceActive = true;
@@ -89,6 +91,18 @@ namespace CBTAssistant.App
         {
             get { return _shortcutConfiguration; }
             private set { _shortcutConfiguration = value; NotifyChanged("ShortcutConfiguration"); }
+        }
+
+        public ShortcutStatus RegionShortcutStatus
+        {
+            get { return _regionShortcutStatus; }
+            private set { _regionShortcutStatus = value; NotifyChanged("RegionShortcutStatus"); }
+        }
+
+        public ShortcutConfiguration RegionShortcutConfiguration
+        {
+            get { return _regionShortcutConfiguration; }
+            private set { _regionShortcutConfiguration = value; NotifyChanged("RegionShortcutConfiguration"); }
         }
 
         public CapturePermissionStatus CapturePermissionStatus
@@ -201,6 +215,9 @@ namespace CBTAssistant.App
             _shortcutConfiguration = currentSettings.ShortcutConfiguration != null
                 ? currentSettings.ShortcutConfiguration.Clone()
                 : ShortcutConfiguration.Default();
+            _regionShortcutConfiguration = currentSettings.RegionShortcutConfiguration != null
+                ? currentSettings.RegionShortcutConfiguration.Clone()
+                : ShortcutConfiguration.DefaultRegion();
             _isAccessibilityEnabled = currentSettings.IsAccessibilityEnabled;
 
             FloatingWindowController = new FloatingWindowController(this);
@@ -254,30 +271,60 @@ namespace CBTAssistant.App
         {
             if (!ShortcutConfiguration.IsEnabled)
             {
-                ShortcutManager.Unregister();
+                ShortcutManager.Register(null, null);
                 ShortcutStatus = ShortcutStatus.Disabled;
-                return;
+            }
+            else
+            {
+                try
+                {
+                    ShortcutManager.Register(ShortcutConfiguration, delegate
+                    {
+                        if (Application.Current != null && Application.Current.Dispatcher != null)
+                        {
+                            Application.Current.Dispatcher.BeginInvoke(new Action(HandleShortcutTriggered));
+                        }
+                        else
+                        {
+                            HandleShortcutTriggered();
+                        }
+                    });
+                    ShortcutStatus = ShortcutStatus.Registered(ShortcutConfiguration.DisplayString);
+                }
+                catch (Exception ex)
+                {
+                    ShortcutStatus = ShortcutStatus.Error(ex.Message);
+                    CBTLogger.Shared.Error(CBTLogger.Shared.Shortcut, "Shortcut registration error: " + ex.Message);
+                }
             }
 
-            try
+            if (RegionShortcutConfiguration == null || !RegionShortcutConfiguration.IsEnabled)
             {
-                ShortcutManager.Register(ShortcutConfiguration, delegate
-                {
-                    if (Application.Current != null && Application.Current.Dispatcher != null)
-                    {
-                        Application.Current.Dispatcher.BeginInvoke(new Action(HandleShortcutTriggered));
-                    }
-                    else
-                    {
-                        HandleShortcutTriggered();
-                    }
-                });
-                ShortcutStatus = ShortcutStatus.Registered(ShortcutConfiguration.DisplayString);
+                ShortcutManager.UnregisterRegion();
+                RegionShortcutStatus = ShortcutStatus.Disabled;
             }
-            catch (Exception ex)
+            else
             {
-                ShortcutStatus = ShortcutStatus.Error(ex.Message);
-                CBTLogger.Shared.Error(CBTLogger.Shared.Shortcut, "Shortcut registration error: " + ex.Message);
+                try
+                {
+                    ShortcutManager.RegisterRegion(RegionShortcutConfiguration, delegate
+                    {
+                        if (Application.Current != null && Application.Current.Dispatcher != null)
+                        {
+                            Application.Current.Dispatcher.BeginInvoke(new Action(HandleRegionShortcutTriggered));
+                        }
+                        else
+                        {
+                            HandleRegionShortcutTriggered();
+                        }
+                    });
+                    RegionShortcutStatus = ShortcutStatus.Registered(RegionShortcutConfiguration.DisplayString);
+                }
+                catch (Exception ex)
+                {
+                    RegionShortcutStatus = ShortcutStatus.Error(ex.Message);
+                    CBTLogger.Shared.Error(CBTLogger.Shared.Shortcut, "Select Area shortcut registration error: " + ex.Message);
+                }
             }
         }
 
@@ -285,6 +332,13 @@ namespace CBTAssistant.App
         {
             ShortcutConfiguration = newConfig != null ? newConfig.Clone() : ShortcutConfiguration.Default();
             SettingsStore.Update(delegate(AppSettings s) { s.ShortcutConfiguration = ShortcutConfiguration.Clone(); });
+            SetupShortcut();
+        }
+
+        public void UpdateRegionShortcutConfiguration(ShortcutConfiguration newConfig)
+        {
+            RegionShortcutConfiguration = newConfig != null ? newConfig.Clone() : ShortcutConfiguration.DefaultRegion();
+            SettingsStore.Update(delegate(AppSettings s) { s.RegionShortcutConfiguration = RegionShortcutConfiguration.Clone(); });
             SetupShortcut();
         }
 
@@ -415,6 +469,130 @@ namespace CBTAssistant.App
             _activeWorkflowCts = cts;
             _activeWorkflowStartedUtc = DateTime.UtcNow;
             _activeWorkflowTask = RunWorkflowAsync(cts);
+        }
+
+        public void HandleRegionShortcutTriggered()
+        {
+            if (!IsServiceActive)
+            {
+                CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Select Area shortcut received but background services are paused");
+                return;
+            }
+
+            if (ProcessingStatus.IsBusy || _activeWorkflowCts != null)
+            {
+                if (_activeWorkflowStartedUtc != DateTime.MinValue &&
+                    (DateTime.UtcNow - _activeWorkflowStartedUtc).TotalSeconds > 45.0)
+                {
+                    CBTLogger.Shared.Warning(CBTLogger.Shared.Lifecycle, "Active workflow exceeded 45s; resetting stuck state before Select Area trigger");
+                    CancelActiveWorkflow();
+                }
+                else
+                {
+                    CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Select Area shortcut received while analysis is already in progress");
+                    return;
+                }
+            }
+
+            CheckCapturePermission();
+            if (CapturePermissionStatus != CapturePermissionStatus.Authorized)
+            {
+                CBTLogger.Shared.Warning(CBTLogger.Shared.Capture, "Region capture attempted without authorized permission");
+                UpdateProcessingStatus(ProcessingStatus.Failed(CBTError.CapturePermissionDenied()));
+                ShowDashboard();
+                return;
+            }
+
+            CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Triggering Select Area question analysis workflow");
+            UpdateProcessingStatus(ProcessingStatus.Capturing);
+
+            CancellationTokenSource cts = new CancellationTokenSource();
+            _activeWorkflowCts = cts;
+            _activeWorkflowStartedUtc = DateTime.UtcNow;
+            _activeWorkflowTask = RunRegionWorkflowAsync(cts);
+        }
+
+        private async Task RunRegionWorkflowAsync(CancellationTokenSource cts)
+        {
+            try
+            {
+                cts.Token.ThrowIfCancellationRequested();
+
+                bool hadVisibleOverlay = HasAnyVisibleAppWindow();
+                if (hadVisibleOverlay)
+                {
+                    SetWindowsTemporarilyTransparentForCapture(true);
+                }
+
+                Rectangle? selectedRegion;
+                try
+                {
+                    selectedRegion = await RegionSelectionOverlay.SelectRegionAsync(cts.Token);
+                }
+                catch
+                {
+                    if (hadVisibleOverlay) SetWindowsTemporarilyTransparentForCapture(false);
+                    throw;
+                }
+
+                if (!selectedRegion.HasValue)
+                {
+                    if (hadVisibleOverlay) SetWindowsTemporarilyTransparentForCapture(false);
+                    UpdateProcessingStatus(ProcessingStatus.Idle);
+                    return;
+                }
+
+                CapturedFrame frame;
+                try
+                {
+                    await Task.Delay(25, cts.Token);
+                    frame = await CaptureManager.CaptureRegionAsync(selectedRegion.Value);
+                }
+                finally
+                {
+                    if (hadVisibleOverlay) SetWindowsTemporarilyTransparentForCapture(false);
+                }
+
+                await ProcessCapturedFrameAsync(frame, cts.Token);
+
+                cts.Token.ThrowIfCancellationRequested();
+                await AnalyzeCurrentQuestionAsync(null, cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "Select Area workflow cancelled");
+                UpdateProcessingStatus(ProcessingStatus.Idle);
+                if (FloatingWindowController != null)
+                {
+                    FloatingWindowController.Hide();
+                }
+            }
+            catch (CBTError cbtErr)
+            {
+                UpdateProcessingStatus(ProcessingStatus.Failed(cbtErr));
+                if (FloatingWindowController != null)
+                {
+                    FloatingWindowController.ScheduleAutoDismiss(3.0);
+                }
+            }
+            catch (Exception ex)
+            {
+                UpdateProcessingStatus(ProcessingStatus.Failed(CBTError.General(ex.Message)));
+                if (FloatingWindowController != null)
+                {
+                    FloatingWindowController.ScheduleAutoDismiss(3.0);
+                }
+            }
+            finally
+            {
+                if (ReferenceEquals(_activeWorkflowCts, cts))
+                {
+                    _activeWorkflowCts = null;
+                    _activeWorkflowTask = null;
+                    _activeWorkflowStartedUtc = DateTime.MinValue;
+                }
+                try { cts.Dispose(); } catch { }
+            }
         }
 
         private async Task RunWorkflowAsync(CancellationTokenSource cts)
@@ -594,58 +772,7 @@ namespace CBTAssistant.App
                         SetWindowsTemporarilyTransparentForCapture(false);
                     }
                 }
-                LastCapturedFrame = frame;
-
-                if (FloatingWindowController != null && Application.Current != null && Application.Current.Dispatcher != null)
-                {
-                    var unusedShow = Application.Current.Dispatcher.BeginInvoke(new Action(delegate
-                    {
-                        FloatingWindowController.Show();
-                    }));
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                UpdateProcessingStatus(ProcessingStatus.RecognizingOCR);
-                OCRResult ocrResult;
-                try
-                {
-                    Task<OCRResult> ocrTask = OCRService.RecognizeTextAsync(frame.Image, new List<string> { "en-US", "id-ID" });
-                    Task ocrTimeout = Task.Delay(15000, cancellationToken);
-                    Task finishedOcr = await Task.WhenAny(ocrTask, ocrTimeout);
-                    if (finishedOcr != ocrTask)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        throw CBTError.OCRRecognitionFailed("Windows Media OCR timed out after 15s.");
-                    }
-                    ocrResult = await ocrTask;
-                }
-                finally
-                {
-                    // Immediately release the multi-megabyte raw screen Bitmap from RAM once OCR finishes
-                    frame.ReleaseImageMemory();
-                }
-                LastOCRResult = ocrResult;
-
-                if (ocrResult == null || string.IsNullOrWhiteSpace(ocrResult.FullText))
-                {
-                    throw CBTError.EmptyOCRResult();
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                UpdateProcessingStatus(ProcessingStatus.ParsingQuestion);
-                QuestionParser parser = new QuestionParser();
-                ParsedQuestion parsed = parser.Parse(ocrResult);
-                LastParsedQuestion = parsed;
-
-                if (string.IsNullOrWhiteSpace(parsed.Stem) && (parsed.Options == null || parsed.Options.Count == 0))
-                {
-                    throw CBTError.EmptyOCRResult();
-                }
-
-                UpdateProcessingStatus(ProcessingStatus.Idle);
-                return parsed;
+                return await ProcessCapturedFrameAsync(frame, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -662,6 +789,87 @@ namespace CBTAssistant.App
                 UpdateProcessingStatus(ProcessingStatus.Failed(wrapped));
                 throw wrapped;
             }
+        }
+
+        public async Task<ParsedQuestion> PerformRegionCaptureAsync(Rectangle physicalRegion, CancellationToken cancellationToken = default(CancellationToken))
+        {
+            try
+            {
+                UpdateProcessingStatus(ProcessingStatus.Capturing);
+                CapturedFrame frame = await CaptureManager.CaptureRegionAsync(physicalRegion);
+                return await ProcessCapturedFrameAsync(frame, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (CBTError cbtErr)
+            {
+                UpdateProcessingStatus(ProcessingStatus.Failed(cbtErr));
+                throw;
+            }
+            catch (Exception ex)
+            {
+                CBTError wrapped = CBTError.CaptureFailed(ex.Message);
+                UpdateProcessingStatus(ProcessingStatus.Failed(wrapped));
+                throw wrapped;
+            }
+        }
+
+        private async Task<ParsedQuestion> ProcessCapturedFrameAsync(CapturedFrame frame, CancellationToken cancellationToken)
+        {
+            LastCapturedFrame = frame;
+
+            if (FloatingWindowController != null && Application.Current != null && Application.Current.Dispatcher != null)
+            {
+                var unusedShow = Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    FloatingWindowController.Show();
+                }));
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            UpdateProcessingStatus(ProcessingStatus.RecognizingOCR);
+            OCRResult ocrResult;
+            try
+            {
+                Task<OCRResult> ocrTask = OCRService.RecognizeTextAsync(frame.Image, new List<string> { "en-US", "id-ID" });
+                Task ocrTimeout = Task.Delay(15000, cancellationToken);
+                Task finishedOcr = await Task.WhenAny(ocrTask, ocrTimeout);
+                if (finishedOcr != ocrTask)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw CBTError.OCRRecognitionFailed("Windows Media OCR timed out after 15s.");
+                }
+                ocrResult = await ocrTask;
+            }
+            finally
+            {
+                // Immediately release the multi-megabyte raw screen Bitmap from RAM once OCR finishes
+                frame.ReleaseImageMemory();
+            }
+            LastOCRResult = ocrResult;
+
+            if (ocrResult == null || string.IsNullOrWhiteSpace(ocrResult.FullText))
+            {
+                throw CBTError.EmptyOCRResult();
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            UpdateProcessingStatus(ProcessingStatus.ParsingQuestion);
+            QuestionParser parser = new QuestionParser();
+            ParsedQuestion parsed = parser.Parse(ocrResult);
+            LastParsedQuestion = parsed;
+
+            if (string.IsNullOrWhiteSpace(parsed.Stem) && (parsed.Options == null || parsed.Options.Count == 0))
+            {
+                throw CBTError.EmptyOCRResult();
+            }
+
+            UpdateProcessingStatus(ProcessingStatus.Idle);
+            return parsed;
         }
 
         public async Task AnalyzeCurrentQuestionAsync(string apiKey = null, CancellationToken cancellationToken = default(CancellationToken))
