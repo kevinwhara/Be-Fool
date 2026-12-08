@@ -411,6 +411,7 @@ namespace CBTAssistant.Presentation
             resetBtn.Margin = new Thickness(0, 0, 10, 0);
             resetBtn.Click += delegate
             {
+                _coordinator.CancelActiveWorkflow();
                 _coordinator.UpdateProcessingStatus(ProcessingStatus.Idle);
                 RefreshUI();
             };

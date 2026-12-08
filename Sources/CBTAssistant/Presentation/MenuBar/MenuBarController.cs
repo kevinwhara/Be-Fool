@@ -173,7 +173,11 @@ namespace CBTAssistant.Presentation
             if (_coordinator.ProcessingStatus.Kind != ProcessingStateKind.Idle)
             {
                 ToolStripMenuItem resetItem = new ToolStripMenuItem("Reset Status");
-                resetItem.Click += delegate { _coordinator.UpdateProcessingStatus(ProcessingStatus.Idle); };
+                resetItem.Click += delegate
+                {
+                    _coordinator.CancelActiveWorkflow();
+                    _coordinator.UpdateProcessingStatus(ProcessingStatus.Idle);
+                };
                 _contextMenu.Items.Add(resetItem);
             }
 
