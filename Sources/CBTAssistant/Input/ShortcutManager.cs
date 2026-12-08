@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 using CBTAssistant.Core;
 using CBTAssistant.Diagnostics;
@@ -31,6 +32,8 @@ namespace CBTAssistant.Input
         private const int WM_SYSKEYUP = 0x0105;
 
         private readonly object _lock = new object();
+        private Thread _pumpThread;
+        private Control _pumpMarshalControl;
         private HotKeyMessageWindow _messageWindow;
         private bool _isHotKeyRegistered;
         private IntPtr _hookHandle = IntPtr.Zero;
@@ -70,51 +73,96 @@ namespace CBTAssistant.Input
             }
         }
 
+        private void EnsurePumpThread()
+        {
+            if (_pumpMarshalControl != null && _pumpThread != null && _pumpThread.IsAlive)
+            {
+                return;
+            }
+
+            using (ManualResetEventSlim ready = new ManualResetEventSlim(false))
+            {
+                Control createdControl = null;
+                Thread t = new Thread(delegate()
+                {
+                    Control ctrl = new Control();
+                    IntPtr unusedHandle = ctrl.Handle; // Force Win32 HWND creation on this thread
+                    createdControl = ctrl;
+                    ready.Set();
+                    System.Windows.Forms.Application.Run();
+                });
+                t.IsBackground = true;
+                t.Name = "BeFool.ShortcutPump";
+                t.SetApartmentState(ApartmentState.STA);
+                t.Start();
+                ready.Wait(3000);
+                _pumpThread = t;
+                _pumpMarshalControl = createdControl;
+            }
+        }
+
+        private void RunOnPumpThread(Action action)
+        {
+            EnsurePumpThread();
+            Control ctrl = _pumpMarshalControl;
+            if (ctrl != null && !ctrl.IsDisposed && ctrl.InvokeRequired)
+            {
+                ctrl.Invoke(action);
+            }
+            else
+            {
+                action();
+            }
+        }
+
         public void Register(ShortcutConfiguration configuration, Action handler)
         {
             lock (_lock)
             {
                 if (configuration == null || !configuration.IsEnabled)
                 {
-                    UnregisterLocked();
+                    RunOnPumpThread(UnregisterLocked);
                     return;
                 }
 
-                UnregisterLocked();
-                _actionHandler = handler;
-
-                switch (configuration.Mode)
+                RunOnPumpThread(delegate
                 {
-                    case TriggerMode.Hotkey:
-                        uint mods = ShortcutModifiersExtensions.ToWin32Modifiers(configuration.Modifiers);
-                        uint vk = configuration.Key != null ? configuration.Key.KeyCode : 0x20;
-                        if (mods == 0)
-                        {
-                            RegisterSingleKeyMonitor((int)vk);
-                        }
-                        else
-                        {
-                            RegisterWin32HotKey(vk, mods);
-                        }
-                        CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Registered Win32 Hotkey: " + configuration.DisplayString);
-                        break;
+                    UnregisterLocked();
+                    _actionHandler = handler;
 
-                    case TriggerMode.FunctionKey:
-                        uint fnVk = configuration.FunctionKey != null ? configuration.FunctionKey.KeyCode : 0x77;
-                        RegisterWin32HotKey(fnVk, 0);
-                        CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Registered Function Key: " + configuration.DisplayString);
-                        break;
+                    switch (configuration.Mode)
+                    {
+                        case TriggerMode.Hotkey:
+                            uint mods = ShortcutModifiersExtensions.ToWin32Modifiers(configuration.Modifiers);
+                            uint vk = configuration.Key != null ? configuration.Key.KeyCode : 0x20;
+                            if (mods == 0)
+                            {
+                                RegisterSingleKeyMonitor((int)vk);
+                            }
+                            else
+                            {
+                                RegisterWin32HotKey(vk, mods);
+                            }
+                            CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Registered Win32 Hotkey: " + configuration.DisplayString);
+                            break;
 
-                    case TriggerMode.DoubleTap:
-                        RegisterDoubleTapMonitor(configuration.DoubleTapKey);
-                        CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Registered Double-Tap trigger: " + configuration.DisplayString);
-                        break;
+                        case TriggerMode.FunctionKey:
+                            uint fnVk = configuration.FunctionKey != null ? configuration.FunctionKey.KeyCode : 0x77;
+                            RegisterWin32HotKey(fnVk, 0);
+                            CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Registered Function Key: " + configuration.DisplayString);
+                            break;
 
-                    case TriggerMode.Keyword:
-                        RegisterKeywordMonitor(configuration.Keyword);
-                        CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, string.Format("Registered Keyword trigger: \"{0}\"", configuration.Keyword));
-                        break;
-                }
+                        case TriggerMode.DoubleTap:
+                            RegisterDoubleTapMonitor(configuration.DoubleTapKey);
+                            CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Registered Double-Tap trigger: " + configuration.DisplayString);
+                            break;
+
+                        case TriggerMode.Keyword:
+                            RegisterKeywordMonitor(configuration.Keyword);
+                            CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, string.Format("Registered Keyword trigger: \"{0}\"", configuration.Keyword));
+                            break;
+                    }
+                });
             }
         }
 
@@ -122,17 +170,50 @@ namespace CBTAssistant.Input
         {
             lock (_lock)
             {
-                UnregisterLocked();
+                if (_pumpMarshalControl != null && !_pumpMarshalControl.IsDisposed && _pumpThread != null && _pumpThread.IsAlive)
+                {
+                    RunOnPumpThread(UnregisterLocked);
+                }
+                else
+                {
+                    UnregisterLocked();
+                }
             }
         }
 
         public void Dispose()
         {
-            Unregister();
-            if (_messageWindow != null)
+            lock (_lock)
             {
-                _messageWindow.Dispose();
-                _messageWindow = null;
+                if (_pumpMarshalControl != null && !_pumpMarshalControl.IsDisposed && _pumpThread != null && _pumpThread.IsAlive)
+                {
+                    try
+                    {
+                        RunOnPumpThread(delegate
+                        {
+                            UnregisterLocked();
+                            if (_messageWindow != null)
+                            {
+                                _messageWindow.Dispose();
+                                _messageWindow = null;
+                            }
+                            System.Windows.Forms.Application.ExitThread();
+                        });
+                    }
+                    catch { }
+                    try { _pumpMarshalControl.Dispose(); } catch { }
+                    _pumpMarshalControl = null;
+                    _pumpThread = null;
+                }
+                else
+                {
+                    UnregisterLocked();
+                    if (_messageWindow != null)
+                    {
+                        _messageWindow.Dispose();
+                        _messageWindow = null;
+                    }
+                }
             }
         }
 
