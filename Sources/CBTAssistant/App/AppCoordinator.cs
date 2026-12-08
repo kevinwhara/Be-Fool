@@ -173,6 +173,7 @@ namespace CBTAssistant.App
         private Window _dashboardWindow;
         private CancellationTokenSource _activeWorkflowCts;
         private Task _activeWorkflowTask;
+        private DateTime _activeWorkflowStartedUtc = DateTime.MinValue;
 
         public AppCoordinator(
             ShortcutManager shortcutManager = null,
@@ -385,8 +386,17 @@ namespace CBTAssistant.App
 
             if (ProcessingStatus.IsBusy || _activeWorkflowCts != null)
             {
-                CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Shortcut received while analysis is already in progress; preventing duplicate trigger");
-                return;
+                if (_activeWorkflowStartedUtc != DateTime.MinValue &&
+                    (DateTime.UtcNow - _activeWorkflowStartedUtc).TotalSeconds > 45.0)
+                {
+                    CBTLogger.Shared.Warning(CBTLogger.Shared.Lifecycle, "Active workflow exceeded 45s; resetting stuck state before new trigger");
+                    CancelActiveWorkflow();
+                }
+                else
+                {
+                    CBTLogger.Shared.Info(CBTLogger.Shared.Shortcut, "Shortcut received while analysis is already in progress; preventing duplicate trigger");
+                    return;
+                }
             }
 
             CheckCapturePermission();
@@ -403,6 +413,7 @@ namespace CBTAssistant.App
 
             CancellationTokenSource cts = new CancellationTokenSource();
             _activeWorkflowCts = cts;
+            _activeWorkflowStartedUtc = DateTime.UtcNow;
             _activeWorkflowTask = RunWorkflowAsync(cts);
         }
 
@@ -447,6 +458,7 @@ namespace CBTAssistant.App
                 {
                     _activeWorkflowCts = null;
                     _activeWorkflowTask = null;
+                    _activeWorkflowStartedUtc = DateTime.MinValue;
                 }
                 try { cts.Dispose(); } catch { }
             }
@@ -455,17 +467,21 @@ namespace CBTAssistant.App
         public void CancelActiveWorkflow()
         {
             CancellationTokenSource cts = _activeWorkflowCts;
+            _activeWorkflowCts = null;
+            _activeWorkflowTask = null;
+            _activeWorkflowStartedUtc = DateTime.MinValue;
             if (cts != null)
             {
                 CBTLogger.Shared.Info(CBTLogger.Shared.Lifecycle, "Cancelling active workflow task");
-                _activeWorkflowCts = null;
-                _activeWorkflowTask = null;
                 try { cts.Cancel(); } catch (ObjectDisposedException) { } catch { }
+            }
+            if (ProcessingStatus.IsBusy)
+            {
                 UpdateProcessingStatus(ProcessingStatus.Idle);
-                if (FloatingWindowController != null)
-                {
-                    FloatingWindowController.Hide();
-                }
+            }
+            if (FloatingWindowController != null)
+            {
+                FloatingWindowController.Hide();
             }
         }
 
@@ -594,7 +610,15 @@ namespace CBTAssistant.App
                 OCRResult ocrResult;
                 try
                 {
-                    ocrResult = await OCRService.RecognizeTextAsync(frame.Image, new List<string> { "en-US", "id-ID" });
+                    Task<OCRResult> ocrTask = OCRService.RecognizeTextAsync(frame.Image, new List<string> { "en-US", "id-ID" });
+                    Task ocrTimeout = Task.Delay(15000, cancellationToken);
+                    Task finishedOcr = await Task.WhenAny(ocrTask, ocrTimeout);
+                    if (finishedOcr != ocrTask)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        throw CBTError.OCRRecognitionFailed("Windows Media OCR timed out after 15s.");
+                    }
+                    ocrResult = await ocrTask;
                 }
                 finally
                 {
