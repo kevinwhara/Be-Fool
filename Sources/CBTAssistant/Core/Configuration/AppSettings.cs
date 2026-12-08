@@ -20,6 +20,7 @@ namespace CBTAssistant.Core
         public bool IsAccessibilityEnabled { get; set; }
         public int RetentionDays { get; set; }
         public ShortcutConfiguration ShortcutConfiguration { get; set; }
+        public ShortcutConfiguration RegionShortcutConfiguration { get; set; }
 
         public AppSettings()
         {
@@ -31,6 +32,7 @@ namespace CBTAssistant.Core
             IsAccessibilityEnabled = false;
             RetentionDays = 30;
             ShortcutConfiguration = ShortcutConfiguration.Default();
+            RegionShortcutConfiguration = ShortcutConfiguration.DefaultRegion();
         }
 
         public static Dictionary<string, string> GetDefaultModels()
@@ -86,6 +88,9 @@ namespace CBTAssistant.Core
             copy.ShortcutConfiguration = ShortcutConfiguration != null
                 ? ShortcutConfiguration.Clone()
                 : ShortcutConfiguration.Default();
+            copy.RegionShortcutConfiguration = RegionShortcutConfiguration != null
+                ? RegionShortcutConfiguration.Clone()
+                : ShortcutConfiguration.DefaultRegion();
             return copy;
         }
     }
@@ -193,6 +198,10 @@ namespace CBTAssistant.Core
                     if (loaded.ShortcutConfiguration == null)
                     {
                         loaded.ShortcutConfiguration = ShortcutConfiguration.Default();
+                    }
+                    if (loaded.RegionShortcutConfiguration == null)
+                    {
+                        loaded.RegionShortcutConfiguration = ShortcutConfiguration.DefaultRegion();
                     }
                 }
                 return loaded;

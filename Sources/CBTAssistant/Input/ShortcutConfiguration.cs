@@ -222,6 +222,19 @@ namespace CBTAssistant.Input
             return new ShortcutConfiguration();
         }
 
+        public static ShortcutConfiguration DefaultRegion()
+        {
+            return new ShortcutConfiguration(
+                true,
+                TriggerMode.Hotkey,
+                ShortcutModifiers.Control | ShortcutModifiers.Shift,
+                ShortcutKey.KeyX,
+                ShortcutKey.KeyF9,
+                DoubleTapKey.Shift,
+                "bfa"
+            );
+        }
+
         public string DisplayString
         {
             get
