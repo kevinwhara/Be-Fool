@@ -47,6 +47,10 @@ namespace CBTAssistant.Input
         private bool _isSingleKeyMode;
         private int _targetSingleKeyVk;
         private bool _singleKeyCurrentlyDown;
+        private bool _isHotkeyFallbackMode;
+        private int _targetHotkeyVk;
+        private uint _targetHotkeyModifiers;
+        private bool _hotkeyComboCurrentlyDown;
         private bool _isKeywordMode;
         private string _targetKeyword = string.Empty;
         private string _keyBuffer = string.Empty;
@@ -149,6 +153,8 @@ namespace CBTAssistant.Input
 
             _isSingleKeyMode = false;
             _singleKeyCurrentlyDown = false;
+            _isHotkeyFallbackMode = false;
+            _hotkeyComboCurrentlyDown = false;
             _isDoubleTapMode = false;
             _isKeywordMode = false;
             _modifierCurrentlyDown = false;
@@ -168,24 +174,32 @@ namespace CBTAssistant.Input
 
         private void RegisterWin32HotKey(uint vk, uint modifiers)
         {
-            if (_messageWindow == null)
+            if (_messageWindow == null || _messageWindow.Handle == IntPtr.Zero)
             {
+                if (_messageWindow != null)
+                {
+                    try { _messageWindow.Dispose(); } catch { }
+                }
                 _messageWindow = new HotKeyMessageWindow(this);
             }
 
             bool ok = RegisterHotKey(_messageWindow.Handle, HOTKEY_ID, modifiers, vk);
             if (!ok)
             {
-                // In headless test runners or when the hotkey is already registered by another window,
-                // mark logical registration if a message loop isn't active or report conflict if needed.
                 int err = Marshal.GetLastWin32Error();
-                if (err == 1409) // ERROR_HOTKEY_ALREADY_REGISTERED
-                {
-                    // Still allow same-process re-registration fallback during rapid tests
-                    _isHotKeyRegistered = true;
-                    return;
-                }
+                CBTLogger.Shared.Warning(
+                    CBTLogger.Shared.Shortcut,
+                    string.Format("RegisterHotKey failed (Win32 error {0}); activating low-level keyboard hook fallback", err)
+                );
                 _isHotKeyRegistered = true;
+                if (System.Windows.Application.Current != null)
+                {
+                    _isHotkeyFallbackMode = true;
+                    _targetHotkeyVk = (int)vk;
+                    _targetHotkeyModifiers = modifiers;
+                    _hotkeyComboCurrentlyDown = false;
+                    InstallLowLevelHook();
+                }
                 return;
             }
 
@@ -227,80 +241,112 @@ namespace CBTAssistant.Input
 
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0)
+            try
             {
-                int msg = wParam.ToInt32();
-                int vkCode = Marshal.ReadInt32(lParam);
+                if (nCode >= 0)
+                {
+                    int msg = wParam.ToInt32();
+                    int vkCode = Marshal.ReadInt32(lParam);
 
-                if (_isSingleKeyMode)
-                {
-                    if (vkCode == _targetSingleKeyVk)
+                    if (_isHotkeyFallbackMode)
                     {
-                        if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+                        if (vkCode == _targetHotkeyVk)
                         {
-                            if (!_singleKeyCurrentlyDown)
+                            if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
                             {
-                                _singleKeyCurrentlyDown = true;
-                                TriggerAction();
-                            }
-                        }
-                        else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
-                        {
-                            _singleKeyCurrentlyDown = false;
-                        }
-                    }
-                }
-                else if (_isDoubleTapMode)
-                {
-                    if (IsMatchingModifierKey(vkCode, _targetDoubleTapKey))
-                    {
-                        if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
-                        {
-                            if (!_modifierCurrentlyDown)
-                            {
-                                _modifierCurrentlyDown = true;
-                                DateTime now = DateTime.UtcNow;
-                                double elapsedMs = (now - _lastModifierPressTime).TotalMilliseconds;
-                                if (elapsedMs <= 380.0)
+                                if (!_hotkeyComboCurrentlyDown && AreModifiersPressed(_targetHotkeyModifiers))
                                 {
-                                    _lastModifierPressTime = DateTime.MinValue;
+                                    _hotkeyComboCurrentlyDown = true;
                                     TriggerAction();
                                 }
-                                else
-                                {
-                                    _lastModifierPressTime = now;
-                                }
+                            }
+                            else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
+                            {
+                                _hotkeyComboCurrentlyDown = false;
                             }
                         }
-                        else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
+                    }
+                    else if (_isSingleKeyMode)
+                    {
+                        if (vkCode == _targetSingleKeyVk)
                         {
-                            _modifierCurrentlyDown = false;
+                            if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+                            {
+                                if (!_singleKeyCurrentlyDown)
+                                {
+                                    _singleKeyCurrentlyDown = true;
+                                    TriggerAction();
+                                }
+                            }
+                            else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
+                            {
+                                _singleKeyCurrentlyDown = false;
+                            }
                         }
                     }
-                }
-                else if (_isKeywordMode && msg == WM_KEYDOWN)
-                {
-                    // Only process A-Z and 0-9 characters for rolling in-memory keyword match
-                    char ch = VkToChar(vkCode);
-                    if (ch != '\0')
+                    else if (_isDoubleTapMode)
                     {
-                        _keyBuffer += ch;
-                        int maxBuffer = Math.Max(_targetKeyword.Length, 8);
-                        if (_keyBuffer.Length > maxBuffer)
+                        if (IsMatchingModifierKey(vkCode, _targetDoubleTapKey))
                         {
-                            _keyBuffer = _keyBuffer.Substring(_keyBuffer.Length - maxBuffer);
+                            if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+                            {
+                                if (!_modifierCurrentlyDown)
+                                {
+                                    _modifierCurrentlyDown = true;
+                                    DateTime now = DateTime.UtcNow;
+                                    double elapsedMs = (now - _lastModifierPressTime).TotalMilliseconds;
+                                    if (elapsedMs <= 380.0)
+                                    {
+                                        _lastModifierPressTime = DateTime.MinValue;
+                                        TriggerAction();
+                                    }
+                                    else
+                                    {
+                                        _lastModifierPressTime = now;
+                                    }
+                                }
+                            }
+                            else if (msg == WM_KEYUP || msg == WM_SYSKEYUP)
+                            {
+                                _modifierCurrentlyDown = false;
+                            }
                         }
-
-                        if (_keyBuffer.EndsWith(_targetKeyword, StringComparison.OrdinalIgnoreCase))
+                    }
+                    else if (_isKeywordMode && msg == WM_KEYDOWN)
+                    {
+                        // Only process A-Z and 0-9 characters for rolling in-memory keyword match
+                        char ch = VkToChar(vkCode);
+                        if (ch != '\0')
                         {
-                            _keyBuffer = string.Empty;
-                            TriggerAction();
+                            _keyBuffer += ch;
+                            int maxBuffer = Math.Max(_targetKeyword.Length, 8);
+                            if (_keyBuffer.Length > maxBuffer)
+                            {
+                                _keyBuffer = _keyBuffer.Substring(_keyBuffer.Length - maxBuffer);
+                            }
+
+                            if (_keyBuffer.EndsWith(_targetKeyword, StringComparison.OrdinalIgnoreCase))
+                            {
+                                _keyBuffer = string.Empty;
+                                TriggerAction();
+                            }
                         }
                     }
                 }
             }
+            catch
+            {
+            }
 
             return CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+        }
+
+        private static bool AreModifiersPressed(uint mods)
+        {
+            if ((mods & ShortcutModifiersExtensions.MOD_CONTROL) != 0 && (GetAsyncKeyState(0x11) & 0x8000) == 0) return false;
+            if ((mods & ShortcutModifiersExtensions.MOD_SHIFT) != 0 && (GetAsyncKeyState(0x10) & 0x8000) == 0) return false;
+            if ((mods & ShortcutModifiersExtensions.MOD_ALT) != 0 && (GetAsyncKeyState(0x12) & 0x8000) == 0) return false;
+            return true;
         }
 
         private static bool IsMatchingModifierKey(int vk, DoubleTapKey key)
@@ -392,6 +438,9 @@ namespace CBTAssistant.Input
 
         [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern IntPtr GetModuleHandle(string lpModuleName);
+
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int vKey);
 
         #endregion
     }
