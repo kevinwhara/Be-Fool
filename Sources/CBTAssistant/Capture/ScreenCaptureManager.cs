@@ -15,6 +15,7 @@ namespace CBTAssistant.Capture
         CapturePermissionStatus CheckPermission();
         Task<List<CaptureSource>> FetchAvailableSourcesAsync();
         Task<CapturedFrame> CaptureMainDisplayAsync();
+        Task<CapturedFrame> CaptureRegionAsync(Rectangle physicalRegion);
     }
 
     /// <summary>
@@ -93,6 +94,35 @@ namespace CBTAssistant.Capture
                     CBTLogger.Shared.Info(
                         CBTLogger.Shared.Capture,
                         string.Format("Captured primary display strictly in memory ({0}x{1})", width, height)
+                    );
+
+                    return new CapturedFrame(bitmap);
+                }
+                catch (Exception ex)
+                {
+                    throw CBTError.CaptureFailed(ex.Message);
+                }
+            });
+        }
+
+        public Task<CapturedFrame> CaptureRegionAsync(Rectangle physicalRegion)
+        {
+            return Task.Run(delegate
+            {
+                try
+                {
+                    int w = Math.Max(16, physicalRegion.Width);
+                    int h = Math.Max(16, physicalRegion.Height);
+
+                    Bitmap bitmap = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                    using (Graphics g = Graphics.FromImage(bitmap))
+                    {
+                        g.CopyFromScreen(physicalRegion.X, physicalRegion.Y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+                    }
+
+                    CBTLogger.Shared.Info(
+                        CBTLogger.Shared.Capture,
+                        string.Format("Captured selected region strictly in memory ({0}x{1} at {2},{3})", w, h, physicalRegion.X, physicalRegion.Y)
                     );
 
                     return new CapturedFrame(bitmap);
