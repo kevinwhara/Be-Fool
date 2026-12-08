@@ -71,6 +71,19 @@ namespace CBTAssistantTests
             Bitmap bmp = new Bitmap(100, 100);
             return Task.FromResult(new CapturedFrame(bmp));
         }
+
+        public Rectangle LastCapturedRegion { get; private set; }
+
+        public Task<CapturedFrame> CaptureRegionAsync(Rectangle physicalRegion)
+        {
+            if (ShouldFail)
+            {
+                throw CBTError.CaptureFailed("Mock region capture failure");
+            }
+            LastCapturedRegion = physicalRegion;
+            Bitmap bmp = new Bitmap(Math.Max(16, physicalRegion.Width), Math.Max(16, physicalRegion.Height));
+            return Task.FromResult(new CapturedFrame(bmp));
+        }
     }
 
     internal sealed class MockOCREngine : IOCREngine
@@ -232,6 +245,7 @@ namespace CBTAssistantTests
             Run("47. Verify AIResponseValidator rejects single-letter hallucination matching option substring", TestResponseValidatorSingleLetterSubstringRejection);
             Run("48. Verify VisionOCRService.SortTextLines preserves layout filtering when heading height exceeds 0.03f", TestSortTextLinesWithLargeHeadingHeight);
             Run("49. Verify QuestionParser preserves wrapped 2-line option D and 'Sebelumnya,' stems", TestParserWrappedOptionDAndSebelumnyaStem);
+            RunAsync("50. Verify dual shortcut registration and Select Area region capture pipeline", TestDualShortcutAndRegionCaptureAsync);
 
             Console.WriteLine("============================================================");
             Console.WriteLine(string.Format("Test Summary: {0} Passed, {1} Failed (Total: {2})", _passed, _failed, _passed + _failed));
@@ -1485,6 +1499,61 @@ namespace CBTAssistantTests
             ParsedQuestion parsed5 = QuestionParser.Shared.Parse(raw5);
             Expect(parsed5.Options.Count == 5, "Expected 5 options (A..E) when short D is followed by missing-badge E, got " + parsed5.Options.Count);
             Expect(parsed5.Options[4].Label == "E" && parsed5.Options[4].Text == "menyerap oksigen", "Option E should be reconstructed");
+        }
+
+        // 50
+        private static async Task TestDualShortcutAndRegionCaptureAsync()
+        {
+            string tempFile = Path.Combine(Path.GetTempPath(), "befool_region_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                SettingsStore isolatedSettings = new SettingsStore(tempFile);
+                MockPermissionManager mockPerm = new MockPermissionManager();
+                MockScreenCaptureManager mockCapture = new MockScreenCaptureManager();
+                MockOCREngine mockOCR = new MockOCREngine();
+                mockOCR.ResultToReturn = new OCRResult(new List<RecognizedTextLine>
+                {
+                    new RecognizedTextLine("Apa hasil 2 + 2?", 0.99f, new RectangleF(0.1f, 0.8f, 0.4f, 0.05f)),
+                    new RecognizedTextLine("A. 3", 0.99f, new RectangleF(0.1f, 0.7f, 0.2f, 0.05f)),
+                    new RecognizedTextLine("B. 4", 0.99f, new RectangleF(0.1f, 0.6f, 0.2f, 0.05f))
+                });
+
+                AppCoordinator coordinator = new AppCoordinator(
+                    permissionManager: mockPerm,
+                    captureManager: mockCapture,
+                    ocrService: mockOCR,
+                    settingsStore: isolatedSettings
+                );
+
+                Expect(coordinator.RegionShortcutConfiguration != null);
+                Expect(coordinator.RegionShortcutConfiguration.DisplayString == "Ctrl+Shift+X");
+
+                coordinator.SetupShortcut();
+                Expect(coordinator.ShortcutStatus.IsRegistered);
+                Expect(coordinator.RegionShortcutStatus.IsRegistered);
+                Expect(coordinator.ShortcutManager.IsPrimaryRegistered);
+                Expect(coordinator.ShortcutManager.IsRegionRegistered);
+
+                Rectangle region = new Rectangle(120, 240, 640, 360);
+                ParsedQuestion parsed = await coordinator.PerformRegionCaptureAsync(region);
+                Expect(mockCapture.LastCapturedRegion == region);
+                Expect(parsed.Options.Count == 2);
+                Expect(parsed.Stem.Contains("2 + 2"));
+
+                ShortcutConfiguration disabledRegion = coordinator.RegionShortcutConfiguration.Clone();
+                disabledRegion.IsEnabled = false;
+                coordinator.UpdateRegionShortcutConfiguration(disabledRegion);
+                Expect(coordinator.RegionShortcutStatus.Equals(ShortcutStatus.Disabled));
+                Expect(!coordinator.ShortcutManager.IsRegionRegistered);
+                Expect(coordinator.ShortcutManager.IsPrimaryRegistered);
+
+                coordinator.ShortcutManager.Unregister();
+                Expect(!coordinator.ShortcutManager.IsRegistered);
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
         }
     }
 }
