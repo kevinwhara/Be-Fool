@@ -105,6 +105,13 @@ namespace CBTAssistant.Presentation
             _coordinator.StateChanged += OnCoordinatorStateChanged;
             _coordinator.HistoryStore.HistoryChanged += OnCoordinatorStateChanged;
 
+            IsVisibleChanged += delegate
+            {
+                if (IsVisible)
+                {
+                    RefreshUI();
+                }
+            };
             Closing += OnWindowClosing;
         }
 
@@ -117,6 +124,7 @@ namespace CBTAssistant.Presentation
 
         private void OnCoordinatorStateChanged(object sender, EventArgs e)
         {
+            if (!IsVisible) return;
             if (Dispatcher != null)
             {
                 Dispatcher.BeginInvoke(new Action(RefreshUI));

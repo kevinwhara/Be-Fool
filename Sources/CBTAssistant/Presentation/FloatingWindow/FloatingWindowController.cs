@@ -260,7 +260,7 @@ namespace CBTAssistant.Presentation
             {
                 Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                 {
-                    if (Panel != null)
+                    if (Panel != null && Panel.IsVisible)
                     {
                         RebuildContent();
                     }
