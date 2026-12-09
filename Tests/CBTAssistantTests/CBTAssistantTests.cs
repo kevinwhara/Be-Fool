@@ -246,6 +246,7 @@ namespace CBTAssistantTests
             Run("48. Verify VisionOCRService.SortTextLines preserves layout filtering when heading height exceeds 0.03f", TestSortTextLinesWithLargeHeadingHeight);
             Run("49. Verify QuestionParser preserves wrapped 2-line option D and 'Sebelumnya,' stems", TestParserWrappedOptionDAndSebelumnyaStem);
             RunAsync("50. Verify dual shortcut registration and Select Area region capture pipeline", TestDualShortcutAndRegionCaptureAsync);
+            Run("51. Verify VisionOCRService.SortTextLines preserves top/left/right lines in region mode and left-aligned options", TestSortTextLinesRegionAndLeftMargin);
 
             Console.WriteLine("============================================================");
             Console.WriteLine(string.Format("Test Summary: {0} Passed, {1} Failed (Total: {2})", _passed, _failed, _passed + _failed));
@@ -1554,6 +1555,31 @@ namespace CBTAssistantTests
             {
                 if (File.Exists(tempFile)) File.Delete(tempFile);
             }
+        }
+
+        // 51
+        private static void TestSortTextLinesRegionAndLeftMargin()
+        {
+            List<RecognizedTextLine> regionLines = new List<RecognizedTextLine>
+            {
+                new RecognizedTextLine("Apa hasil 5 x 5?", 0.96f, new RectangleF(0.05f, 0.965f, 0.50f, 0.03f)),
+                new RecognizedTextLine("A. 10", 0.96f, new RectangleF(0.05f, 0.70f, 0.20f, 0.03f)),
+                new RecognizedTextLine("B. 25", 0.96f, new RectangleF(0.70f, 0.70f, 0.20f, 0.03f))
+            };
+            List<RecognizedTextLine> sortedRegion = VisionOCRService.SortTextLines(regionLines, true);
+            Expect(sortedRegion.Count == 3, "Region mode should preserve all 3 lines including top-edge stem and right-side option");
+
+            List<RecognizedTextLine> fullLines = new List<RecognizedTextLine>
+            {
+                new RecognizedTextLine("Soal Nomor 1", 0.96f, new RectangleF(0.30f, 0.85f, 0.15f, 0.025f)),
+                new RecognizedTextLine("Pilih jawaban:", 0.96f, new RectangleF(0.20f, 0.75f, 0.20f, 0.025f)),
+                new RecognizedTextLine("A. Benar", 0.96f, new RectangleF(0.20f, 0.65f, 0.15f, 0.025f)),
+                new RecognizedTextLine("B. Salah", 0.96f, new RectangleF(0.20f, 0.60f, 0.15f, 0.025f)),
+                new RecognizedTextLine("C. Ragu", 0.96f, new RectangleF(0.20f, 0.55f, 0.15f, 0.025f)),
+                new RecognizedTextLine("D. Tidak tahu", 0.96f, new RectangleF(0.20f, 0.50f, 0.15f, 0.025f))
+            };
+            List<RecognizedTextLine> sortedFull = VisionOCRService.SortTextLines(fullLines, false);
+            Expect(sortedFull.Count == 6, "Full-screen mode should keep left-aligned options (0.20f) when Soal Nomor anchor is at 0.30f");
         }
     }
 }
