@@ -553,7 +553,7 @@ namespace CBTAssistant.App
                     if (hadVisibleOverlay) SetWindowsTemporarilyTransparentForCapture(false);
                 }
 
-                await ProcessCapturedFrameAsync(frame, cts.Token);
+                await ProcessCapturedFrameAsync(frame, true, cts.Token);
 
                 cts.Token.ThrowIfCancellationRequested();
                 await AnalyzeCurrentQuestionAsync(null, cts.Token);
@@ -772,7 +772,7 @@ namespace CBTAssistant.App
                         SetWindowsTemporarilyTransparentForCapture(false);
                     }
                 }
-                return await ProcessCapturedFrameAsync(frame, cancellationToken);
+                return await ProcessCapturedFrameAsync(frame, false, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -797,7 +797,7 @@ namespace CBTAssistant.App
             {
                 UpdateProcessingStatus(ProcessingStatus.Capturing);
                 CapturedFrame frame = await CaptureManager.CaptureRegionAsync(physicalRegion);
-                return await ProcessCapturedFrameAsync(frame, cancellationToken);
+                return await ProcessCapturedFrameAsync(frame, true, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -816,7 +816,7 @@ namespace CBTAssistant.App
             }
         }
 
-        private async Task<ParsedQuestion> ProcessCapturedFrameAsync(CapturedFrame frame, CancellationToken cancellationToken)
+        private async Task<ParsedQuestion> ProcessCapturedFrameAsync(CapturedFrame frame, bool isRegionCapture, CancellationToken cancellationToken)
         {
             LastCapturedFrame = frame;
 
@@ -834,7 +834,10 @@ namespace CBTAssistant.App
             OCRResult ocrResult;
             try
             {
-                Task<OCRResult> ocrTask = OCRService.RecognizeTextAsync(frame.Image, new List<string> { "en-US", "id-ID" });
+                VisionOCRService visionEngine = OCRService as VisionOCRService;
+                Task<OCRResult> ocrTask = visionEngine != null
+                    ? visionEngine.RecognizeTextAsync(frame.Image, new List<string> { "en-US", "id-ID" }, isRegionCapture)
+                    : OCRService.RecognizeTextAsync(frame.Image, new List<string> { "en-US", "id-ID" });
                 Task ocrTimeout = Task.Delay(15000, cancellationToken);
                 Task finishedOcr = await Task.WhenAny(ocrTask, ocrTimeout);
                 if (finishedOcr != ocrTask)
