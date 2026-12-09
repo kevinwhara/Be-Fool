@@ -44,11 +44,25 @@ namespace CBTAssistant.OCR
             new float[] {  1.05f,  1.05f,  1.05f, 0, 1 }
         });
 
+        private static readonly ColorMatrix LightThemeContrastMatrix = new ColorMatrix(new float[][]
+        {
+            new float[] {  1.22f,  0,      0,     0, 0 },
+            new float[] {  0,      1.22f,  0,     0, 0 },
+            new float[] {  0,      0,      1.22f, 0, 0 },
+            new float[] {  0,      0,      0,     1, 0 },
+            new float[] { -0.10f, -0.10f, -0.10f, 0, 1 }
+        });
+
         public VisionOCRService()
         {
         }
 
-        public async Task<OCRResult> RecognizeTextAsync(Bitmap image, List<string> languages)
+        public Task<OCRResult> RecognizeTextAsync(Bitmap image, List<string> languages)
+        {
+            return RecognizeTextAsync(image, languages, false);
+        }
+
+        public async Task<OCRResult> RecognizeTextAsync(Bitmap image, List<string> languages, bool isRegionCapture)
         {
             if (image == null)
             {
@@ -68,12 +82,18 @@ namespace CBTAssistant.OCR
                 float origWidth = Math.Max(1, image.Width);
                 float origHeight = Math.Max(1, image.Height);
 
-                // Adaptive upscaling: cap max upscaled width at 3600px so 1080p/1440p gets 1.5x while 2880x1800 gets 1.25x (saving ~40% RAM & time)
-                bool shouldUpscale = origWidth >= 400 && origHeight >= 300 && origWidth <= 3200;
+                // Adaptive upscaling: small/cropped regions get up to 2.0x (crucial for small 11-13px CBT fonts),
+                // while full-screen 1080p/1440p gets up to 1.5x and 2880x1800 gets 1.25x (capped at 3600px wide).
+                bool shouldUpscale = origWidth >= 32 && origHeight >= 24 && origWidth <= 3200;
                 float scale = 1.0f;
                 if (shouldUpscale)
                 {
-                    scale = Math.Min(1.5f, Math.Max(1.15f, 3600.0f / origWidth));
+                    float maxScale = origWidth < 1400 ? 2.0f : 1.5f;
+                    scale = Math.Min(maxScale, Math.Max(1.15f, 3600.0f / origWidth));
+                    if (origHeight * scale > 2400.0f)
+                    {
+                        scale = Math.Max(1.0f, 2400.0f / origHeight);
+                    }
                 }
                 int targetW = Math.Max(1, (int)Math.Round(origWidth * scale));
                 int targetH = Math.Max(1, (int)Math.Round(origHeight * scale));
@@ -83,29 +103,20 @@ namespace CBTAssistant.OCR
                 Bitmap ocrBitmap = image;
                 bool ownsOcrBitmap = false;
                 bool isDark = IsDarkThemeImage(image);
-                if (shouldUpscale || isDark)
+                // Always preprocess (upscale or contrast-boost / dark-invert) so low-contrast gray badges & text are crisp for Windows.Media.Ocr
+                ocrBitmap = new Bitmap(targetW, targetH, PixelFormat.Format32bppPArgb);
+                ownsOcrBitmap = true;
+                using (Graphics g = Graphics.FromImage(ocrBitmap))
                 {
-                    ocrBitmap = new Bitmap(targetW, targetH, PixelFormat.Format32bppPArgb);
-                    ownsOcrBitmap = true;
-                    using (Graphics g = Graphics.FromImage(ocrBitmap))
-                    {
-                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
-                        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-                        g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                    g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
 
-                        if (isDark)
-                        {
-                            using (ImageAttributes ia = new ImageAttributes())
-                            {
-                                ia.SetColorMatrix(DarkThemeInvertMatrix);
-                                g.DrawImage(image, new Rectangle(0, 0, targetW, targetH), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, ia);
-                            }
-                        }
-                        else
-                        {
-                            g.DrawImage(image, new Rectangle(0, 0, targetW, targetH));
-                        }
+                    using (ImageAttributes ia = new ImageAttributes())
+                    {
+                        ia.SetColorMatrix(isDark ? DarkThemeInvertMatrix : LightThemeContrastMatrix);
+                        g.DrawImage(image, new Rectangle(0, 0, targetW, targetH), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, ia);
                     }
                 }
 
@@ -134,7 +145,7 @@ namespace CBTAssistant.OCR
                     }
                 }
 
-                List<RecognizedTextLine> sortedLines = SortTextLines(recognizedLines);
+                List<RecognizedTextLine> sortedLines = SortTextLines(recognizedLines, isRegionCapture);
                 sw.Stop();
 
                 CBTLogger.Shared.Info(
@@ -299,6 +310,11 @@ namespace CBTAssistant.OCR
         /// </summary>
         public static List<RecognizedTextLine> SortTextLines(List<RecognizedTextLine> lines)
         {
+            return SortTextLines(lines, false);
+        }
+
+        public static List<RecognizedTextLine> SortTextLines(List<RecognizedTextLine> lines, bool isRegionCapture)
+        {
             if (lines == null || lines.Count == 0) return new List<RecognizedTextLine>();
 
             // If this is a real multi-line screen OCR (with non-empty bounding boxes),
@@ -306,12 +322,12 @@ namespace CBTAssistant.OCR
             int validLayoutBoxes = 0;
             foreach (RecognizedTextLine l in lines)
             {
-                if (l.BoundingBox.Height > 0 && l.BoundingBox.Height <= 0.12f)
+                if (l.BoundingBox.Height > 0 && l.BoundingBox.Height <= 0.16f)
                 {
                     validLayoutBoxes++;
                 }
             }
-            bool hasRealLayoutBoxes = lines.Count >= 6 && validLayoutBoxes >= (lines.Count * 2) / 3;
+            bool hasRealLayoutBoxes = lines.Count >= (isRegionCapture ? 2 : 6) && validLayoutBoxes >= (lines.Count * 2) / 3;
 
             if (!hasRealLayoutBoxes)
             {
@@ -329,33 +345,47 @@ namespace CBTAssistant.OCR
                 return copy;
             }
 
-            // 1. Filter out sidebar question navigation grid numbers (both Left sidebar X <= 0.26 and Right sidebar X >= 0.65)
+            // 1. For full-screen captures, filter out browser bar and sidebar navigation grid numbers.
+            //    For Select Area captures, preserve every line inside the user's selected region.
             List<RecognizedTextLine> filtered = new List<RecognizedTextLine>();
-            foreach (RecognizedTextLine l in lines)
+            if (isRegionCapture)
             {
-                string t = (l.Text ?? string.Empty).Trim();
-                if (string.IsNullOrEmpty(t)) continue;
-
-                // Strip top browser tab & address bar rows (top 4.5% of screen: Y >= 0.955)
-                if (l.BoundingBox.Y >= 0.955f)
+                foreach (RecognizedTextLine l in lines)
                 {
-                    continue;
+                    if (!string.IsNullOrWhiteSpace(l.Text))
+                    {
+                        filtered.Add(l);
+                    }
                 }
-
-                // Strip left or right sidebar navigation grid numbers & timer headers
-                if (l.BoundingBox.X >= 0.65f || (l.BoundingBox.X <= 0.25f && (l.BoundingBox.X + l.BoundingBox.Width) <= 0.27f))
+            }
+            else
+            {
+                foreach (RecognizedTextLine l in lines)
                 {
-                    if (IsPureNumberSequence(t) ||
-                        t.IndexOf("Navigasi", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        t.IndexOf("Nomor Soal", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        t.IndexOf("Daftar Soal", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        t.IndexOf("Waktu Tersisa", StringComparison.OrdinalIgnoreCase) >= 0)
+                    string t = (l.Text ?? string.Empty).Trim();
+                    if (string.IsNullOrEmpty(t)) continue;
+
+                    // Strip top browser tab & address bar rows (top 4.5% of screen: Y >= 0.955)
+                    if (l.BoundingBox.Y >= 0.955f)
                     {
                         continue;
                     }
-                }
 
-                filtered.Add(l);
+                    // Strip left or right sidebar navigation grid numbers & timer headers
+                    if (l.BoundingBox.X >= 0.65f || (l.BoundingBox.X <= 0.25f && (l.BoundingBox.X + l.BoundingBox.Width) <= 0.27f))
+                    {
+                        if (IsPureNumberSequence(t) ||
+                            t.IndexOf("Navigasi", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            t.IndexOf("Nomor Soal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            t.IndexOf("Daftar Soal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            t.IndexOf("Waktu Tersisa", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            continue;
+                        }
+                    }
+
+                    filtered.Add(l);
+                }
             }
 
             if (filtered.Count == 0)
@@ -363,35 +393,37 @@ namespace CBTAssistant.OCR
                 filtered = new List<RecognizedTextLine>(lines);
             }
 
-            // 1b. If a "Soal Nomor X" or "Soal X dari Y" anchor exists on screen,
-            // focus on the main question card column (X >= anchor.X - 0.04) and below/at the anchor (Y <= anchor.Y + 0.03)
-            // so left sidebars, IDE file trees, and top notification banners are completely excluded.
-            RecognizedTextLine questionAnchor = null;
-            foreach (RecognizedTextLine l in filtered)
+            // 1b. For full-screen captures, if a "Soal Nomor X" anchor exists, softly exclude far-left sidebars
+            //     while keeping a generous 15% left margin so left-aligned radio buttons (O A / O B) are never dropped.
+            if (!isRegionCapture)
             {
-                string t = (l.Text ?? string.Empty).Trim();
-                if (QuestionAnchorRegex.IsMatch(t))
-                {
-                    questionAnchor = l;
-                    break;
-                }
-            }
-
-            if (questionAnchor != null)
-            {
-                float minCardX = Math.Max(0.0f, questionAnchor.BoundingBox.X - 0.04f);
-                float maxCardY = Math.Min(1.0f, questionAnchor.BoundingBox.Y + 0.03f);
-                List<RecognizedTextLine> cardScoped = new List<RecognizedTextLine>();
+                RecognizedTextLine questionAnchor = null;
                 foreach (RecognizedTextLine l in filtered)
                 {
-                    if (l.BoundingBox.X >= minCardX && l.BoundingBox.Y <= maxCardY)
+                    string t = (l.Text ?? string.Empty).Trim();
+                    if (QuestionAnchorRegex.IsMatch(t))
                     {
-                        cardScoped.Add(l);
+                        questionAnchor = l;
+                        break;
                     }
                 }
-                if (cardScoped.Count >= 2)
+
+                if (questionAnchor != null)
                 {
-                    filtered = cardScoped;
+                    float minCardX = Math.Max(0.0f, questionAnchor.BoundingBox.X - 0.15f);
+                    float maxCardY = Math.Min(1.0f, questionAnchor.BoundingBox.Y + 0.03f);
+                    List<RecognizedTextLine> cardScoped = new List<RecognizedTextLine>();
+                    foreach (RecognizedTextLine l in filtered)
+                    {
+                        if (l.BoundingBox.X >= minCardX && l.BoundingBox.Y <= maxCardY)
+                        {
+                            cardScoped.Add(l);
+                        }
+                    }
+                    if (cardScoped.Count >= 2)
+                    {
+                        filtered = cardScoped;
+                    }
                 }
             }
 
@@ -414,7 +446,7 @@ namespace CBTAssistant.OCR
                 {
                     RecognizedTextLine anchor = row[0];
                     float anchorCenterY = anchor.BoundingBox.Y + (anchor.BoundingBox.Height * 0.5f);
-                    float tol = Math.Max(0.0075f, Math.Min(0.013f, Math.Max(anchor.BoundingBox.Height, item.BoundingBox.Height) * 0.85f));
+                    float tol = Math.Max(0.0075f, Math.Min(0.035f, Math.Max(anchor.BoundingBox.Height, item.BoundingBox.Height) * 0.70f));
                     if (Math.Abs(itemCenterY - anchorCenterY) <= tol)
                     {
                         row.Add(item);
